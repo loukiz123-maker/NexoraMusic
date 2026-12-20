@@ -140,7 +140,7 @@ impl Player {
     fn play_path(&mut self, index: usize) {
         let Some(path) = self.queue.select(index) else { return; };
         if !path.exists() { self.set_status(&format!("Файл не найден: {}", path.display())); return; }
-        let Some(uri) = gio::File::for_path(&path).uri() else { self.set_status("Не удалось открыть путь к файлу"); return; };
+        let uri = gio::File::for_path(&path).uri();
         let _ = self.pipeline.set_state(gst::State::Null);
         self.pipeline.set_property("uri", uri.as_str());
         match self.pipeline.set_state(gst::State::Playing) {
@@ -267,7 +267,8 @@ impl Player {
         if name.is_empty() { self.set_status("Введите название плейлиста"); return; }
         let Some(old)=self.selected_playlist.clone() else { self.set_status("Сначала выберите плейлист"); return; };
         if self.settings.playlists.iter().any(|p|p.name!=old && p.name.eq_ignore_ascii_case(&name)) { self.set_status("Плейлист с таким названием уже существует"); return; }
-        if let Some(item)=self.settings.playlists.iter_mut().find(|p|p.name==old) { item.name=name.clone(); self.selected_playlist=Some(name); self.save(); self.refresh_list(); }
+        let renamed=if let Some(item)=self.settings.playlists.iter_mut().find(|p|p.name==old) { item.name=name.clone(); true } else { false };
+        if renamed { self.selected_playlist=Some(name); self.save(); self.refresh_list(); }
     }
     fn delete_selected_playlist(&mut self) {
         let Some(name)=self.selected_playlist.clone() else { self.set_status("Сначала выберите плейлист"); return; };
@@ -276,9 +277,8 @@ impl Player {
     fn add_visible_tracks_to_playlist(&mut self) {
         let Some(name)=self.selected_playlist.clone() else { self.set_status("Выберите плейлист, затем нажмите «Добавить список»"); return; };
         let paths=if let Some(index)=self.selected_row.get().filter(|i|*i<self.visible_paths.len()) { vec![self.visible_paths[index].clone()] } else if self.page==LibraryPage::Queue { self.queue.tracks.clone() } else { self.visible_paths.clone() };
-        if let Some(item)=self.settings.playlists.iter_mut().find(|p|p.name==name) {
-            let added=item.add_paths(paths); self.save(); self.refresh_list(); self.set_status(&format!("Добавлено в плейлист: {added}"));
-        }
+        let added=self.settings.playlists.iter_mut().find(|p|p.name==name).map(|item|item.add_paths(paths));
+        if let Some(added)=added { self.save(); self.refresh_list(); self.set_status(&format!("Добавлено в плейлист: {added}")); }
     }
     fn remove_selected_track(&mut self) {
         let Some(index)=self.selected_row.get() else { self.set_status("Выберите трек в списке"); return; };
@@ -290,7 +290,8 @@ impl Player {
                 self.queue.remove(queue_index); self.set_status("Трек удалён из очереди; файл на диске не изменён");
             }
             LibraryPage::PlaylistTracks=>{
-                if let Some(name)=self.selected_playlist.as_ref() { if let Some(playlist)=self.settings.playlists.iter_mut().find(|p|&p.name==name) { playlist.remove_path(&path); self.save(); self.set_status("Трек удалён из плейлиста; файл на диске не изменён"); } }
+                let removed=self.selected_playlist.as_ref().and_then(|name|self.settings.playlists.iter_mut().find(|p|&p.name==name)).is_some_and(|playlist|playlist.remove_path(&path));
+                if removed { self.save(); self.set_status("Трек удалён из плейлиста; файл на диске не изменён"); }
             }
             LibraryPage::Missing=>{
                 self.settings.missing_paths.retain(|p|p!=&path); self.save(); self.set_status("Пропавший путь убран из медиатеки; исходные данные не удалены");
@@ -311,10 +312,8 @@ impl Player {
                 self.queue.move_item(from,to);
             }
             LibraryPage::PlaylistTracks=>{
-                let Some(name)=self.selected_playlist.as_ref() else { return; };
-                if let Some(playlist)=self.settings.playlists.iter_mut().find(|p|&p.name==name) {
-                    if playlist.move_path(&source_path,&target_path) { self.save(); }
-                }
+                let moved=self.selected_playlist.as_ref().and_then(|name|self.settings.playlists.iter_mut().find(|p|&p.name==name)).is_some_and(|playlist|playlist.move_path(&source_path,&target_path));
+                if moved { self.save(); }
             }
             _=>{ self.set_status("Изменение порядка доступно в очереди и плейлистах"); return; }
         }
@@ -615,7 +614,7 @@ fn show_playlist_name_dialog(player: &Rc<RefCell<Player>>, existing: Option<Stri
     let buttons=gtk::Box::new(gtk::Orientation::Horizontal,8); buttons.set_halign(gtk::Align::End);
     let cancel=gtk::Button::with_label("Отмена"); let save=gtk::Button::with_label("Сохранить"); save.add_css_class("accent-button"); buttons.append(&cancel); buttons.append(&save); layout.append(&buttons); dialog.set_child(Some(&layout));
     let d=dialog.clone(); cancel.connect_clicked(move |_|d.close());
-    let d=dialog.clone(); let p=player.clone(); save.connect_clicked(move |_| { let name=entry.text().to_string(); if existing.is_some(){p.borrow_mut().rename_selected_playlist(name);}else{p.borrow_mut().create_playlist(name);} d.close(); });
+    let d=dialog.clone(); let p=player.clone(); let value=entry.clone(); save.connect_clicked(move |_| { let name=value.text().to_string(); if existing.is_some(){p.borrow_mut().rename_selected_playlist(name);}else{p.borrow_mut().create_playlist(name);} d.close(); });
     dialog.present(); entry.grab_focus();
 }
 fn confirm_delete_playlist(player: &Rc<RefCell<Player>>) {
