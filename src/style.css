@@ -1,0 +1,30 @@
+* { font-family: "Noto Sans", "Noto Sans CJK SC", sans-serif; }
+window.nexora-window { background: #101116; color: #f3f3f6; }
+.sidebar { background: #15161d; padding: 26px 16px 18px 18px; border-right: 1px solid #292a34; }
+.brand { color: #a88cff; font-size: 22px; font-weight: 800; letter-spacing: 3px; margin-bottom: 22px; }
+.section-label { color: #81818f; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; }
+.nav-button { background: transparent; color: #d1d0da; border: 0; border-radius: 9px; padding: 11px; text-align: left; }
+.nav-button:hover, .nav-button:focus { background: #24232e; color: #fff; }
+.accent-button, .play-button { background: #805de8; color: white; border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 700; }
+.accent-button:hover, .play-button:hover { background: #9678f4; }
+.page-title { color: #f7f6fb; font-size: 28px; font-weight: 750; }
+.muted { color: #92929f; font-size: 13px; }
+.track-list { background: transparent; }
+.track-list row { color: #e7e5ee; border-radius: 8px; padding: 9px 12px; margin: 2px 0; }
+.track-list row:hover { background: #20212a; }
+.track-list row:selected { background: #30284b; color: #fff; }
+.track-label { font-size: 14px; }
+.now-playing-row { background: #191821; min-height: 250px; margin-top: 24px; }
+.now-playing-text { font-size: 27px; font-weight: 700; line-height: 1.5; }
+.now-cover-placeholder { background: #30254b; color: #bda9ff; border-radius: 20px; min-width: 300px; min-height: 300px; font-size: 96px; }
+
+.status { color: #9d8bce; font-size: 12px; }
+.player-bar { background: #181920; border-top: 1px solid #2a2b35; }
+.cover-placeholder { background: #30254b; color: #bda9ff; border-radius: 8px; min-width: 48px; min-height: 48px; font-size: 25px; }
+.track-title { color: #f4f2f8; font-weight: 700; }
+scale trough { background: #353540; min-height: 5px; border-radius: 5px; }
+scale highlight { background: #9a7cf0; border-radius: 5px; }
+scale slider { background: #e6ddff; min-width: 13px; min-height: 13px; }
+button:not(.accent-button):not(.play-button), togglebutton { color: #e4e2eb; background: #252630; border-radius: 8px; border: 1px solid #353641; padding: 7px 10px; }
+button:not(.accent-button):not(.play-button):hover, togglebutton:hover { background: #343441; }
+togglebutton:checked { color: #d0c1ff; border-color: #8d70dc; }

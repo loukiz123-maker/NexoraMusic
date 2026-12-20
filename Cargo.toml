@@ -1,0 +1,22 @@
+[package]
+name = "nexoramusic"
+version = "0.1.0"
+edition = "2021"
+description = "A standalone desktop music player for KDE Plasma"
+license = "MIT"
+default-run = "nexoramusic"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.9", features = ["v4_10"] }
+gst = { package = "gstreamer", version = "0.23" }
+glib = "0.20"
+gio = "0.20"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "5"
+lofty = "0.22"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
