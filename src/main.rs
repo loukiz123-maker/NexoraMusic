@@ -546,7 +546,8 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         let mut x=p.borrow_mut();
         if x.closed { return glib::ControlFlow::Break; }
         let mut rescan_after=false;
-        match x.scan_rx.as_ref().map(|rx|rx.try_recv()) {
+        let scan_message=x.scan_rx.as_ref().map(|rx|rx.try_recv());
+        match scan_message {
             Some(Ok(result))=>{
                 x.scan_rx=None;
                 rescan_after=x.scan_again || x.scan_roots.as_ref().is_some_and(|roots| roots!=&x.settings.music_folders);
