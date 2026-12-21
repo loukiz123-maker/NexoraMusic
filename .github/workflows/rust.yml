@@ -40,5 +40,13 @@ jobs:
             tail -n 120 "$RUNNER_TEMP/cargo-test.log"
             exit 1
           fi
+      - name: Preserve test output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-test-log
+          path: ${{ runner.temp }}/cargo-test.log
+          if-no-files-found: warn
+          retention-days: 7
       - name: Build release binary
         run: cargo build --release --verbose
