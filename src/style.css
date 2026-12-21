@@ -42,7 +42,9 @@ popovermenubar > button {
 }
 
 popovermenubar > button:hover,
-popovermenubar > button:checked {
+popovermenubar > button:checked,
+popovermenubar > button:focus {
+  border-color: #42c9ab;
   background: #1b292b;
   color: #f1fbf9;
 }
@@ -92,6 +94,7 @@ popovermenubar > button:checked {
 
 .nav-button:hover,
 .nav-button:focus {
+  border-color: #2b5550;
   background: #1b292b;
   color: #f1fbf9;
 }
@@ -140,6 +143,14 @@ popovermenubar > button:checked {
 .transport-button:hover {
   background: #25343a;
   color: #f3fbfa;
+}
+
+.toolbar-button:focus,
+.accent-button:focus,
+.transport-button:focus,
+.play-button:focus,
+.danger-button:focus {
+  border-color: #42c9ab;
 }
 
 .utility-button {

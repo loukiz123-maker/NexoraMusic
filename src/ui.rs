@@ -218,6 +218,7 @@ pub(crate) fn build(
     heading.set_hexpand(true);
     let sort_dropdown = gtk::DropDown::from_strings(&["Название", "Исполнитель", "Альбом"]);
     sort_dropdown.add_css_class("sort-control");
+    sort_dropdown.set_tooltip_text(Some("Сортировка списка треков"));
     sort_dropdown.set_halign(gtk::Align::End);
     sort_dropdown.set_sensitive(false);
     title_row.append(&heading);
@@ -239,8 +240,8 @@ pub(crate) fn build(
     let rename_playlist_button = gtk::Button::with_label("Переименовать");
     rename_playlist_button.add_css_class("toolbar-button");
     let delete_playlist_button = gtk::Button::with_label("Удалить плейлист");
-    delete_playlist_button.add_css_class("toolbar-button");
-    let add_list_button = gtk::Button::with_label("В плейлист");
+    delete_playlist_button.add_css_class("danger-button");
+    let add_list_button = gtk::Button::with_label("Добавить в плейлист");
     add_list_button.set_tooltip_text(Some(
         "Добавить выбранный трек или текущий список в открытый плейлист",
     ));
@@ -251,6 +252,7 @@ pub(crate) fn build(
     move_down_button.set_tooltip_text(Some("Переместить вниз"));
     let remove_track_button = gtk::Button::with_label("Убрать трек");
     remove_track_button.add_css_class("danger-button");
+    remove_track_button.set_tooltip_text(Some("Убрать запись из текущего списка без удаления исходного аудиофайла"));
     for button in [
         &create_playlist_button,
         &rename_playlist_button,
@@ -278,6 +280,7 @@ pub(crate) fn build(
     let status = gtk::Label::new(Some("Готово к воспроизведению"));
     status.add_css_class("status");
     status.set_xalign(0.0);
+    status.set_wrap(true);
     main.append(&status);
     content.append(&main);
     root.append(&content);
