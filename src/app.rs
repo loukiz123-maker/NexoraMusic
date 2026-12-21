@@ -4,6 +4,7 @@ use gtk::prelude::*;
 use std::{cell::{Cell, RefCell}, collections::HashSet, path::{Path, PathBuf}, rc::Rc, sync::mpsc::{self, Receiver, TryRecvError}, time::Duration};
 #[cfg(test)]
 use std::fs;
+use crate::audio::AudioEngine;
 use crate::domain::{Playlist, Queue, RepeatMode, Settings, DEFAULT_VOLUME};
 use crate::library::{self, scan_roots, ScanResult, Track};
 
@@ -18,8 +19,7 @@ enum SortMode { Title, Artist, Album }
 enum GroupAction { Artist(String), Album{album:String,artist:String}, Folder(PathBuf), Playlist(String) }
 
 struct Player {
-    pipeline: gst::Element,
-    bus: gst::Bus,
+    audio: AudioEngine,
     queue: Queue,
     library: Vec<Track>,
     page: LibraryPage,
@@ -63,9 +63,9 @@ impl Player {
         let Some(path) = self.queue.select(index) else { return; };
         if !path.exists() { self.set_status(&format!("Файл не найден: {}", path.display())); return; }
         let uri = gio::File::for_path(&path).uri();
-        let _ = self.pipeline.set_state(gst::State::Null);
-        self.pipeline.set_property("uri", uri.as_str());
-        match self.pipeline.set_state(gst::State::Playing) {
+        let _ = self.audio.set_state(gst::State::Null);
+        self.audio.set_uri(uri.as_str());
+        match self.audio.set_state(gst::State::Playing) {
             Ok(_) => {
                 let metadata=self.track_for_path(&path);
                 self.track_title.set_text(&metadata.title);
@@ -208,7 +208,7 @@ impl Player {
         match self.page {
             LibraryPage::Queue=>{
                 let Some(queue_index)=self.queue.tracks.iter().position(|p|p==&path) else { return; };
-                if self.queue.current==Some(queue_index) { let _=self.pipeline.set_state(gst::State::Null); self.track_title.set_text("Ничего не играет"); self.track_artist.set_text("Выберите аудиофайл"); self.cover_image.set_paintable(None::<&gtk::gdk::Texture>); self.now_picture.set_paintable(None::<&gtk::gdk::Texture>); self.cover_fallback.set_visible(true); self.play_button.set_label("▶"); }
+                if self.queue.current==Some(queue_index) { let _=self.audio.set_state(gst::State::Null); self.track_title.set_text("Ничего не играет"); self.track_artist.set_text("Выберите аудиофайл"); self.cover_image.set_paintable(None::<&gtk::gdk::Texture>); self.now_picture.set_paintable(None::<&gtk::gdk::Texture>); self.cover_fallback.set_visible(true); self.play_button.set_label("▶"); }
                 self.queue.remove(queue_index); self.set_status("Трек удалён из очереди; файл на диске не изменён");
             }
             LibraryPage::PlaylistTracks=>{
@@ -289,15 +289,15 @@ impl Player {
         }
     }
     fn toggle_play(&mut self) {
-        match self.pipeline.current_state() {
-            gst::State::Playing => { let _=self.pipeline.set_state(gst::State::Paused); self.play_button.set_label("▶"); self.set_status("Пауза"); }
-            _ if self.queue.current.is_some() => { let _=self.pipeline.set_state(gst::State::Playing); self.play_button.set_label("⏸"); self.set_status("Воспроизведение"); }
+        match self.audio.current_state() {
+            gst::State::Playing => { let _=self.audio.set_state(gst::State::Paused); self.play_button.set_label("▶"); self.set_status("Пауза"); }
+            _ if self.queue.current.is_some() => { let _=self.audio.set_state(gst::State::Playing); self.play_button.set_label("⏸"); self.set_status("Воспроизведение"); }
             _ if !self.queue.tracks.is_empty() => self.play_path(0),
             _ => self.set_status("Сначала откройте аудиофайл"),
         }
     }
     fn stop(&mut self) {
-        let _=self.pipeline.set_state(gst::State::Null);
+        let _=self.audio.set_state(gst::State::Null);
         self.play_button.set_label("▶");
         self.set_status("Остановлено");
     }
@@ -318,7 +318,7 @@ impl Player {
             let i=self.queue.current.unwrap_or(0);
             if path.exists() { self.play_path(i); } else { self.set_status(&format!("Трек отсутствует: {}", path.display())); }
         } else if direction > 0 {
-            let _=self.pipeline.set_state(gst::State::Null);
+            let _=self.audio.set_state(gst::State::Null);
             self.play_button.set_label("▶");
             self.set_status("Очередь завершена");
         }
@@ -364,12 +364,10 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         let _=settings.save(&config);
     }
     settings.volume=settings.volume.clamp(0.0,1.0);
-    let pipeline=match gst::ElementFactory::make("playbin").build() {
-        Ok(p)=>p,
-        Err(e)=>{ show_startup_error(app, &format!("GStreamer playbin недоступен: {e}. Установите gstreamer и gst-plugins-base.")); return; }
+    let audio=match AudioEngine::new(settings.volume) {
+        Ok(engine)=>engine,
+        Err(error)=>{ show_startup_error(app, &format!("{error}. Установите пакеты gstreamer и gst-plugins-base.")); return; }
     };
-    let bus=match pipeline.bus() { Some(b)=>b, None=>{ show_startup_error(app, "У аудиодвижка отсутствует системная шина сообщений."); return; } };
-    let _=pipeline.set_property("volume",settings.volume);
     let window=gtk::ApplicationWindow::builder().application(app).title("NexoraMusic").default_width(1080).default_height(720).build();
     window.set_widget_name("nexoramusic-window");
     window.add_css_class("nexora-window");
@@ -420,7 +418,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
     root.append(&playerbar); window.set_child(Some(&root));
     let css=gtk::CssProvider::new(); css.load_from_data(include_str!("style.css"));
     gtk::style_context_add_provider_for_display(&gtk::gdk::Display::default().expect("No display"), &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
-    let player=Rc::new(RefCell::new(Player { pipeline, bus, queue: Queue::new(), library:Vec::new(), page:LibraryPage::Queue, sort:SortMode::Title, filter:None, selected_playlist:None, selected_row:Rc::new(Cell::new(None)), visible_paths:Vec::new(), group_actions:Vec::new(), row_count:0, scan_rx:None, scan_roots:None, scan_again:false, settings, settings_path:config, play_button:play.clone(), track_title:title, track_artist:artist, status, time_label:time, seek:seek.clone(), list:list.clone(), search:search.clone(), sort_control:sort_dropdown.clone(), volume_control:volume.clone(), shuffle_control:shuffle.clone(), repeat_control:repeat.clone(), mute_control:mute.clone(), cover_image:cover_image.clone(), cover_fallback:cover_fallback.clone(), now_picture:now_picture.clone(), heading:heading.clone(), updating_seek:false, muted:false, closed:false }));
+    let player=Rc::new(RefCell::new(Player { audio, queue: Queue::new(), library:Vec::new(), page:LibraryPage::Queue, sort:SortMode::Title, filter:None, selected_playlist:None, selected_row:Rc::new(Cell::new(None)), visible_paths:Vec::new(), group_actions:Vec::new(), row_count:0, scan_rx:None, scan_roots:None, scan_again:false, settings, settings_path:config, play_button:play.clone(), track_title:title, track_artist:artist, status, time_label:time, seek:seek.clone(), list:list.clone(), search:search.clone(), sort_control:sort_dropdown.clone(), volume_control:volume.clone(), shuffle_control:shuffle.clone(), repeat_control:repeat.clone(), mute_control:mute.clone(), cover_image:cover_image.clone(), cover_fallback:cover_fallback.clone(), now_picture:now_picture.clone(), heading:heading.clone(), updating_seek:false, muted:false, closed:false }));
     *state.borrow_mut()=Some(player.clone());
     let p=player.clone(); play.connect_clicked(move |_| p.borrow_mut().toggle_play());
     let p=player.clone(); prev.connect_clicked(move |_| p.borrow_mut().next(-1));
@@ -428,9 +426,9 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
     let p=player.clone(); next.connect_clicked(move |_| p.borrow_mut().next(1));
     let p=player.clone(); repeat.connect_clicked(move |b| { let mut x=p.borrow_mut(); x.settings.repeat=x.settings.repeat.next(); b.set_label(x.settings.repeat.label()); x.save(); });
     let p=player.clone(); shuffle.connect_toggled(move |b| { let mut x=p.borrow_mut(); x.settings.shuffle=b.is_active(); x.save(); });
-    let p=player.clone(); volume.connect_value_changed(move |s| { let mut x=p.borrow_mut(); let v=s.value(); x.settings.volume=v; let _=x.pipeline.set_property("volume", if x.muted {0.0} else {v}); });
-    let p=player.clone(); mute.connect_toggled(move |b| { let mut x=p.borrow_mut(); x.muted=b.is_active(); let v=if x.muted {0.0} else {x.settings.volume}; let _=x.pipeline.set_property("volume",v); b.set_label(if x.muted {"×"} else {"◖"}); });
-    let p=player.clone(); seek.connect_value_changed(move |s| { let x=p.borrow(); if !x.updating_seek { let seconds=s.value().max(0.0) as u64; let _=x.pipeline.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_seconds(seconds)); } });
+    let p=player.clone(); volume.connect_value_changed(move |s| { let mut x=p.borrow_mut(); let v=s.value(); x.settings.volume=v; x.audio.set_volume(if x.muted {0.0} else {v}); });
+    let p=player.clone(); mute.connect_toggled(move |b| { let mut x=p.borrow_mut(); x.muted=b.is_active(); let v=if x.muted {0.0} else {x.settings.volume}; x.audio.set_volume(v); b.set_label(if x.muted {"×"} else {"◖"}); });
+    let p=player.clone(); seek.connect_value_changed(move |s| { let x=p.borrow(); if !x.updating_seek { let seconds=s.value().max(0.0) as u64; x.audio.seek_seconds(seconds); } });
     let p=player.clone(); list.connect_row_activated(move |_, row| p.borrow_mut().activate_row(row));
     let selected_row=player.borrow().selected_row.clone();
     list.connect_row_selected(move |_, row| { let index=row.and_then(|r|r.widget_name().strip_prefix("track:").and_then(|s|s.parse::<usize>().ok())); selected_row.set(index); });
@@ -455,7 +453,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
     let p=player.clone(); rescan_button.connect_clicked(move |_| start_scan(&p));
     let p=player.clone(); open_button.connect_clicked(move |_| open_files(&p));
     let p=player.clone(); reset_button.connect_clicked(move |_| confirm_reset_settings(&p));
-    let p=player.clone(); window.connect_close_request(move |_| { let mut x=p.borrow_mut(); x.save(); let _=x.pipeline.set_state(gst::State::Null); x.closed=true; glib::Propagation::Proceed });
+    let p=player.clone(); window.connect_close_request(move |_| { let mut x=p.borrow_mut(); x.save(); let _=x.audio.set_state(gst::State::Null); x.closed=true; glib::Propagation::Proceed });
     let p=player.clone();
     let drop_target=gtk::DropTarget::new(gdk_file_list_type(), gtk::gdk::DragAction::COPY);
     drop_target.connect_drop(move |_, value, _, _| {
@@ -498,15 +496,15 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
             Some(Err(TryRecvError::Disconnected))=>{ x.scan_rx=None; x.scan_roots=None; x.scan_again=false; x.set_status("Сканирование завершилось с ошибкой"); }
             _=>{}
         }
-        if let Some(msg)=x.bus.timed_pop_filtered(gst::ClockTime::ZERO, &[gst::MessageType::Eos, gst::MessageType::Error]) {
+        if let Some(msg)=x.audio.pop_playback_message() {
             match msg.view() {
                 gst::MessageView::Eos(..) => { let mode=x.settings.repeat; if mode==RepeatMode::One { if let Some(i)=x.queue.current { x.play_path(i); } } else { x.next(1); } },
                 gst::MessageView::Error(err) => { x.set_status(&format!("Ошибка аудио: {}", err.error())); x.play_button.set_label("▶"); },
                 _=>{}
             }
         }
-        let pos=x.pipeline.query_position::<gst::ClockTime>().map(|v|v.seconds()).unwrap_or(0);
-        let dur=x.pipeline.query_duration::<gst::ClockTime>().map(|v|v.seconds()).unwrap_or(0);
+        let pos=x.audio.position_seconds();
+        let dur=x.audio.duration_seconds();
         x.updating_seek=true; x.seek.set_range(0.0, dur.max(1) as f64); x.seek.set_value(pos as f64); x.seek.set_sensitive(dur>0); x.updating_seek=false;
         x.time_label.set_text(&format!("{} / {}",format_time(pos),format_time(dur)));
         drop(x);
@@ -563,7 +561,7 @@ fn confirm_reset_settings(player: &Rc<RefCell<Player>>) {
         let (volume,shuffle,mute,sort)={
             let mut x=p.borrow_mut();
             x.settings.volume=DEFAULT_VOLUME; x.settings.repeat=RepeatMode::Off; x.settings.shuffle=false; x.settings.music_folders=default_music_folders(); x.settings.recent.clear(); x.settings.indexed_paths.clear(); x.settings.missing_paths.clear();
-            x.sort=SortMode::Title; x.muted=false; let _=x.pipeline.set_property("volume",DEFAULT_VOLUME); x.repeat_control.set_label(RepeatMode::Off.label());
+            x.sort=SortMode::Title; x.muted=false; x.audio.set_volume(DEFAULT_VOLUME); x.repeat_control.set_label(RepeatMode::Off.label());
             x.save(); (x.volume_control.clone(),x.shuffle_control.clone(),x.mute_control.clone(),x.sort_control.clone())
         };
         volume.set_value(DEFAULT_VOLUME); shuffle.set_active(false); mute.set_active(false); sort.set_selected(0); start_scan(&p); d.close();
