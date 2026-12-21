@@ -508,7 +508,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
     let p=player.clone(); shuffle.connect_toggled(move |b| { let mut x=p.borrow_mut(); x.settings.shuffle=b.is_active(); x.save(); });
     let p=player.clone(); volume.connect_value_changed(move |s| { let mut x=p.borrow_mut(); let v=s.value(); x.settings.volume=v; let _=x.pipeline.set_property("volume", if x.muted {0.0} else {v}); });
     let p=player.clone(); mute.connect_toggled(move |b| { let mut x=p.borrow_mut(); x.muted=b.is_active(); let v=if x.muted {0.0} else {x.settings.volume}; let _=x.pipeline.set_property("volume",v); b.set_label(if x.muted {"×"} else {"◖"}); });
-    let p=player.clone(); seek.connect_value_changed(move |s| { let mut x=p.borrow_mut(); if !x.updating_seek { let seconds=s.value().max(0.0) as u64; let _=x.pipeline.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_seconds(seconds)); } });
+    let p=player.clone(); seek.connect_value_changed(move |s| { let x=p.borrow(); if !x.updating_seek { let seconds=s.value().max(0.0) as u64; let _=x.pipeline.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_seconds(seconds)); } });
     let p=player.clone(); list.connect_row_activated(move |_, row| p.borrow_mut().activate_row(row));
     let selected_row=player.borrow().selected_row.clone();
     list.connect_row_selected(move |_, row| { let index=row.and_then(|r|r.widget_name().strip_prefix("track:").and_then(|s|s.parse::<usize>().ok())); selected_row.set(index); });
