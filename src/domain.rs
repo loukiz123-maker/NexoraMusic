@@ -33,7 +33,7 @@ pub(crate) enum PlaybackState {
     Error,
 }
 impl PlaybackState {
-    pub(crate) fn apply_play_result(&mut self, result: Result<(), ()>) {
+    pub(crate) fn apply_play_result<E>(&mut self, result: Result<(), E>) {
         *self = if result.is_ok() {
             Self::Playing
         } else {
@@ -41,7 +41,7 @@ impl PlaybackState {
         };
     }
 
-    pub(crate) fn apply_pause_result(&mut self, result: Result<(), ()>) {
+    pub(crate) fn apply_pause_result<E>(&mut self, result: Result<(), E>) {
         *self = if result.is_ok() {
             Self::Paused
         } else {
