@@ -557,7 +557,9 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
                 let current_set:HashSet<PathBuf>=current_paths.iter().cloned().collect();
                 let mut newly_missing=0;
                 if unreadable==0 {
-                    newly_missing=reconcile_missing_paths(&x.settings.indexed_paths,&current_paths,&mut x.settings.missing_paths);
+                    let mut missing_paths=std::mem::take(&mut x.settings.missing_paths);
+                    newly_missing=reconcile_missing_paths(&x.settings.indexed_paths,&current_paths,&mut missing_paths);
+                    x.settings.missing_paths=missing_paths;
                     x.settings.indexed_paths=current_paths;
                     x.save();
                 }
