@@ -116,8 +116,7 @@ impl Player {
         self.audio.set_uri(uri.as_str());
         match self.audio.set_state(gst::State::Playing) {
             Ok(_) => {
-                self.playback_state
-                    .apply_play_result(Ok::<(), ()>(()));
+                self.playback_state.apply_play_result(Ok::<(), ()>(()));
                 let metadata = self.track_for_path(&path);
                 self.display_track(&metadata);
                 self.play_button.set_label("⏸");
