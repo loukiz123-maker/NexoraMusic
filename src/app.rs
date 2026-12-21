@@ -73,6 +73,15 @@ struct Player {
     time_label: gtk::Label,
     seek: gtk::Scale,
     list: gtk::ListBox,
+    actions_container: gtk::Box,
+    nav_buttons: Vec<(LibraryPage, gtk::Button)>,
+    create_playlist_control: gtk::Button,
+    rename_playlist_control: gtk::Button,
+    delete_playlist_control: gtk::Button,
+    add_playlist_tracks_control: gtk::Button,
+    move_up_control: gtk::Button,
+    move_down_control: gtk::Button,
+    remove_track_control: gtk::Button,
     search: gtk::SearchEntry,
     sort_control: gtk::DropDown,
     volume_control: gtk::Scale,
@@ -124,13 +133,15 @@ impl Player {
                 self.settings.recent.retain(|recent| recent != &path);
                 self.settings.recent.insert(0, path.clone());
                 self.settings.recent.truncate(50);
+                self.refresh_list();
                 if self.page == LibraryPage::Queue {
-                    if let Some(row) = self.list.row_at_index(index as i32) {
-                        self.list.select_row(Some(&row));
+                    if let Some(visible_index) =
+                        self.visible_paths.iter().position(|item| item == &path)
+                    {
+                        if let Some(row) = self.list.row_at_index(visible_index as i32) {
+                            self.list.select_row(Some(&row));
+                        }
                     }
-                }
-                if self.page == LibraryPage::NowPlaying {
-                    self.refresh_list();
                 }
             }
             Err(e) => {
@@ -159,6 +170,7 @@ impl Player {
             self.page = LibraryPage::Queue;
             self.sort_control.set_sensitive(false);
             self.filter = None;
+            self.sync_nav_selection();
         }
         self.refresh_list();
         if added > 0 {
@@ -334,7 +346,7 @@ impl Player {
                             track.title,
                             track.artist,
                             track.album,
-                            format_time(track.duration_seconds)
+                            display_duration(track.duration_seconds)
                         ),
                         "now-playing",
                     );
@@ -355,10 +367,108 @@ impl Player {
                 }
             }
         }
+        if self.row_count == 0 {
+            let (title, detail) = if !query.is_empty() {
+                (
+                    "Ничего не найдено",
+                    "Измените запрос или очистите поле поиска.",
+                )
+            } else {
+                match self.page {
+                    LibraryPage::Queue => (
+                        "Очередь пока пуста",
+                        "Откройте аудиофайлы или выберите трек в медиатеке.",
+                    ),
+                    LibraryPage::Tracks => (
+                        "Медиатека пуста",
+                        "Добавьте папку с музыкой или откройте отдельные аудиофайлы.",
+                    ),
+                    LibraryPage::Artists => (
+                        "Исполнители появятся здесь",
+                        "Добавьте музыкальную папку, чтобы собрать медиатеку.",
+                    ),
+                    LibraryPage::Albums => (
+                        "Альбомов пока нет",
+                        "Добавьте музыкальную папку, чтобы собрать медиатеку.",
+                    ),
+                    LibraryPage::Folders => (
+                        "Папки не добавлены",
+                        "Используйте кнопку «Добавить папку» выше.",
+                    ),
+                    LibraryPage::Playlists => (
+                        "Плейлистов пока нет",
+                        "Создайте плейлист или импортируйте файл M3U из меню.",
+                    ),
+                    LibraryPage::PlaylistTracks => (
+                        "Плейлист пуст",
+                        "Добавьте треки из медиатеки или откройте другой плейлист.",
+                    ),
+                    LibraryPage::NowPlaying => (
+                        "Ничего не играет",
+                        "Выберите аудиофайл, чтобы начать воспроизведение.",
+                    ),
+                    LibraryPage::Missing => (
+                        "Пропавших файлов нет",
+                        "После сканирования перемещённые файлы появятся здесь.",
+                    ),
+                }
+            };
+            self.append_empty_state(title, detail);
+        }
         if self.row_count >= MAX_VISIBLE_ROWS {
             self.set_status(
                 "Показаны первые 1000 записей; уточните запрос поиска для просмотра остальных",
             );
+        }
+        self.update_action_visibility();
+    }
+    fn update_action_visibility(&self) {
+        let in_playlist = self.page == LibraryPage::PlaylistTracks;
+        let has_visible_tracks = !self.visible_paths.is_empty();
+        let editable_order = has_visible_tracks
+            && matches!(self.page, LibraryPage::Queue | LibraryPage::PlaylistTracks);
+        let removable = has_visible_tracks
+            && matches!(
+                self.page,
+                LibraryPage::Queue | LibraryPage::PlaylistTracks | LibraryPage::Missing
+            );
+        let show_create = self.page == LibraryPage::Playlists;
+        let show_playlist_management = in_playlist && self.selected_playlist.is_some();
+        let show_add_to_playlist = self.selected_playlist.is_some()
+            && matches!(
+                self.page,
+                LibraryPage::Queue | LibraryPage::Tracks | LibraryPage::PlaylistTracks
+            );
+        self.create_playlist_control.set_visible(show_create);
+        self.rename_playlist_control
+            .set_visible(show_playlist_management);
+        self.delete_playlist_control
+            .set_visible(show_playlist_management);
+        self.add_playlist_tracks_control
+            .set_visible(show_add_to_playlist);
+        self.move_up_control.set_visible(editable_order);
+        self.move_down_control.set_visible(editable_order);
+        self.remove_track_control.set_visible(removable);
+        self.actions_container.set_visible(
+            show_create
+                || show_playlist_management
+                || show_add_to_playlist
+                || editable_order
+                || removable,
+        );
+    }
+    fn sync_nav_selection(&self) {
+        let active_page = if self.page == LibraryPage::PlaylistTracks {
+            LibraryPage::Playlists
+        } else {
+            self.page
+        };
+        for (page, button) in &self.nav_buttons {
+            if *page == active_page {
+                button.add_css_class("active");
+            } else {
+                button.remove_css_class("active");
+            }
         }
     }
     fn set_page(&mut self, page: LibraryPage) {
@@ -366,6 +476,7 @@ impl Player {
         self.sort_control.set_sensitive(page == LibraryPage::Tracks);
         self.filter = None;
         self.selected_row.set(None);
+        self.sync_nav_selection();
         self.refresh_list();
     }
     fn create_playlist(&mut self, name: String) {
@@ -621,16 +732,81 @@ impl Player {
         }
         let index = self.visible_paths.len();
         self.visible_paths.push(track.path.clone());
-        self.append_row(
-            &format!(
-                "{}\n{} · {} · {}",
-                track.title,
-                track.artist,
-                track.album,
-                format_time(track.duration_seconds)
-            ),
-            &format!("track:{index}"),
-        );
+        self.row_count += 1;
+
+        let is_current = self
+            .queue
+            .current
+            .and_then(|current| self.queue.tracks.get(current))
+            .is_some_and(|path| path == &track.path);
+        let row = gtk::ListBoxRow::new();
+        row.set_widget_name(&format!("track:{index}"));
+        row.set_activatable(true);
+        row.set_selectable(true);
+        row.add_css_class("library-track-row");
+        if is_current {
+            row.add_css_class("current-track");
+        }
+
+        let leading = gtk::Label::new(Some(if is_current { "♫" } else { "♪" }));
+        leading.add_css_class("track-indicator");
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        text.set_hexpand(true);
+        text.set_valign(gtk::Align::Center);
+        let title = gtk::Label::new(Some(&track.title));
+        title.set_xalign(0.0);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        title.set_single_line_mode(true);
+        title.add_css_class("library-track-title");
+        let details = gtk::Label::new(Some(&format!("{}  ·  {}", track.artist, track.album)));
+        details.set_xalign(0.0);
+        details.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        details.set_single_line_mode(true);
+        details.add_css_class("library-track-details");
+        text.append(&title);
+        text.append(&details);
+
+        let duration = gtk::Label::new(Some(&display_duration(track.duration_seconds)));
+        duration.add_css_class("track-duration");
+        duration.set_valign(gtk::Align::Center);
+
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        content.add_css_class("library-track-content");
+        content.append(&leading);
+        content.append(&text);
+        content.append(&duration);
+        row.set_child(Some(&content));
+        self.list.append(&row);
+    }
+
+    fn append_empty_state(&mut self, title: &str, detail: &str) {
+        self.row_count += 1;
+        let icon = gtk::Label::new(Some("♫"));
+        icon.add_css_class("empty-state-icon");
+        let heading = gtk::Label::new(Some(title));
+        heading.add_css_class("empty-state-title");
+        let description = gtk::Label::new(Some(detail));
+        description.add_css_class("empty-state-description");
+        description.set_wrap(true);
+        description.set_justify(gtk::Justification::Center);
+        description.set_max_width_chars(60);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        content.add_css_class("empty-state");
+        content.set_halign(gtk::Align::Center);
+        content.set_valign(gtk::Align::Center);
+        content.set_margin_top(48);
+        content.set_margin_bottom(48);
+        content.append(&icon);
+        content.append(&heading);
+        content.append(&description);
+        let row = gtk::ListBoxRow::new();
+        row.set_widget_name("empty-state-row");
+        row.set_selectable(false);
+        row.set_activatable(false);
+        row.add_css_class("empty-state-row");
+        row.set_child(Some(&content));
+        self.list.append(&row);
+        self.row_count += 1;
     }
     fn append_group(&mut self, text: &str, action: GroupAction) {
         if self.row_count >= MAX_VISIBLE_ROWS {
@@ -722,6 +898,7 @@ impl Player {
                         self.sort_control.set_sensitive(true);
                     }
                 }
+                self.sync_nav_selection();
                 self.refresh_list();
             }
         }
@@ -858,6 +1035,14 @@ impl Player {
 fn format_time(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
+
+fn display_duration(seconds: u64) -> String {
+    if seconds == 0 {
+        "—:—".to_owned()
+    } else {
+        format_time(seconds)
+    }
+}
 fn reconcile_missing_paths(
     previous: &[PathBuf],
     current: &[PathBuf],
@@ -971,6 +1156,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         heading,
         search,
         sort_dropdown,
+        actions,
         create_playlist_button,
         rename_playlist_button,
         delete_playlist_button,
@@ -1025,6 +1211,24 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         time_label: time,
         seek: seek.clone(),
         list: list.clone(),
+        actions_container: actions,
+        nav_buttons: vec![
+            (LibraryPage::Queue, queue_nav.clone()),
+            (LibraryPage::Tracks, tracks_nav.clone()),
+            (LibraryPage::Artists, artists_nav.clone()),
+            (LibraryPage::Albums, albums_nav.clone()),
+            (LibraryPage::Folders, folders_nav.clone()),
+            (LibraryPage::Playlists, playlists_nav.clone()),
+            (LibraryPage::NowPlaying, now_playing_nav.clone()),
+            (LibraryPage::Missing, missing_nav.clone()),
+        ],
+        create_playlist_control: create_playlist_button.clone(),
+        rename_playlist_control: rename_playlist_button.clone(),
+        delete_playlist_control: delete_playlist_button.clone(),
+        add_playlist_tracks_control: add_list_button.clone(),
+        move_up_control: move_up_button.clone(),
+        move_down_control: move_down_button.clone(),
+        remove_track_control: remove_track_button.clone(),
         search: search.clone(),
         sort_control: sort_dropdown.clone(),
         volume_control: volume.clone(),
@@ -1040,6 +1244,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         closed: false,
     }));
     *state.borrow_mut() = Some(player.clone());
+    player.borrow_mut().refresh_list();
     let p = player.clone();
     play.connect_clicked(move |_| p.borrow_mut().toggle_play());
     let p = player.clone();
@@ -1313,8 +1518,15 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         x.seek.set_value(pos as f64);
         x.seek.set_sensitive(dur > 0);
         x.updating_seek = false;
-        x.time_label
-            .set_text(&format!("{} / {}", format_time(pos), format_time(dur)));
+        if dur > 0 {
+            x.time_label.set_text(&format!(
+                "{} / {}",
+                format_time(pos.min(dur)),
+                format_time(dur)
+            ));
+        } else {
+            x.time_label.set_text("—:— / —:—");
+        }
         drop(x);
         if rescan_after {
             start_scan(&p);

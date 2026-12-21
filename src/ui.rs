@@ -17,6 +17,7 @@ pub(crate) struct UiWidgets {
     pub(crate) heading: gtk::Label,
     pub(crate) search: gtk::SearchEntry,
     pub(crate) sort_dropdown: gtk::DropDown,
+    pub(crate) actions: gtk::Box,
     pub(crate) create_playlist_button: gtk::Button,
     pub(crate) rename_playlist_button: gtk::Button,
     pub(crate) delete_playlist_button: gtk::Button,
@@ -52,7 +53,7 @@ pub(crate) fn build(
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("NexoraMusic")
-        .default_width(1180)
+        .default_width(1200)
         .default_height(780)
         .build();
     window.set_widget_name("nexoramusic-window");
@@ -131,22 +132,30 @@ pub(crate) fn build(
     }
     let menu_bar = gtk::PopoverMenuBar::from_model(Some(&menu));
     topbar.append(&menu_bar);
-    let header_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    header_spacer.set_hexpand(true);
+    let topbar_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    topbar_spacer.set_hexpand(true);
+    topbar.append(&topbar_spacer);
+    root.append(&topbar);
 
+    let commandbar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    commandbar.add_css_class("commandbar");
     let search = gtk::SearchEntry::new();
-    search.set_placeholder_text(Some("Найти трек, исполнителя или альбом"));
+    search.set_placeholder_text(Some("Поиск по трекам, исполнителям и альбомам"));
     search.set_hexpand(true);
+    search.set_width_request(240);
 
     let open_button = gtk::Button::with_label("Открыть файлы");
     open_button.add_css_class("toolbar-button");
+    open_button.set_tooltip_text(Some("Добавить выбранные аудиофайлы в очередь"));
     let folder_button = gtk::Button::with_label("Добавить папку");
     folder_button.add_css_class("accent-button");
-    topbar.append(&header_spacer);
-    topbar.append(&search);
-    topbar.append(&open_button);
-    topbar.append(&folder_button);
-    root.append(&topbar);
+    folder_button.set_tooltip_text(Some(
+        "Добавить папку в медиатеку; сканирование выполняется в фоне",
+    ));
+    commandbar.append(&search);
+    commandbar.append(&open_button);
+    commandbar.append(&folder_button);
+    root.append(&commandbar);
 
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     content.set_vexpand(true);
@@ -161,6 +170,7 @@ pub(crate) fn build(
     sidebar.append(&section);
 
     let queue_nav = nav_button("Очередь", "♫");
+    queue_nav.add_css_class("active");
     let tracks_nav = nav_button("Все треки", "♪");
     let artists_nav = nav_button("Исполнители", "♙");
     let albums_nav = nav_button("Альбомы", "▤");
@@ -215,9 +225,9 @@ pub(crate) fn build(
     main.append(&title_row);
 
     let hint = gtk::Label::new(Some(
-        "Добавьте аудиофайлы или папку. Оригиналы остаются на диске без изменений.",
+        "Локальная медиатека · оригиналы остаются на диске без изменений",
     ));
-    hint.add_css_class("muted");
+    hint.add_css_class("page-caption");
     hint.set_xalign(0.0);
     hint.set_wrap(true);
     main.append(&hint);
@@ -230,7 +240,10 @@ pub(crate) fn build(
     rename_playlist_button.add_css_class("toolbar-button");
     let delete_playlist_button = gtk::Button::with_label("Удалить плейлист");
     delete_playlist_button.add_css_class("toolbar-button");
-    let add_list_button = gtk::Button::with_label("Добавить выбранное / список");
+    let add_list_button = gtk::Button::with_label("В плейлист");
+    add_list_button.set_tooltip_text(Some(
+        "Добавить выбранный трек или текущий список в открытый плейлист",
+    ));
     add_list_button.add_css_class("toolbar-button");
     let move_up_button = gtk::Button::with_label("↑");
     move_up_button.set_tooltip_text(Some("Переместить вверх"));
@@ -269,15 +282,16 @@ pub(crate) fn build(
     content.append(&main);
     root.append(&content);
 
-    let playerbar = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    let playerbar = gtk::Box::new(gtk::Orientation::Vertical, 8);
     playerbar.add_css_class("player-bar");
+
     let cover_image = gtk::Picture::new();
-    cover_image.set_size_request(56, 56);
+    cover_image.set_size_request(54, 54);
     cover_image.set_can_shrink(true);
     let cover_fallback = gtk::Label::new(Some("♫"));
     cover_fallback.add_css_class("cover-placeholder");
     let cover_box = gtk::Overlay::new();
-    cover_box.set_size_request(56, 56);
+    cover_box.set_size_request(54, 54);
     cover_box.set_child(Some(&cover_image));
     cover_box.add_overlay(&cover_fallback);
 
@@ -285,7 +299,8 @@ pub(crate) fn build(
     now_picture.set_size_request(300, 300);
     now_picture.set_can_shrink(true);
     let track_info = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    track_info.set_width_request(180);
+    track_info.set_width_request(190);
+    track_info.set_hexpand(false);
     let title = gtk::Label::new(Some("Ничего не играет"));
     title.set_xalign(0.0);
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -298,52 +313,69 @@ pub(crate) fn build(
     track_info.append(&artist);
 
     let prev = gtk::Button::with_label("|◀");
-    prev.set_tooltip_text(Some("Предыдущий трек"));
+    prev.add_css_class("transport-button");
+    prev.set_tooltip_text(Some("Предыдущий трек · Ctrl+←"));
     let play = gtk::Button::with_label("▶");
     play.add_css_class("play-button");
-    play.set_tooltip_text(Some("Воспроизвести или приостановить"));
+    play.set_tooltip_text(Some("Воспроизвести или приостановить · Space"));
     let stop = gtk::Button::with_label("■");
     stop.add_css_class("transport-button");
-    stop.set_tooltip_text(Some("Остановить"));
+    stop.set_tooltip_text(Some("Остановить · S"));
     let next = gtk::Button::with_label("▶|");
-    next.set_tooltip_text(Some("Следующий трек"));
+    next.add_css_class("transport-button");
+    next.set_tooltip_text(Some("Следующий трек · Ctrl+→"));
     let repeat = gtk::Button::with_label(repeat_label);
     repeat.add_css_class("transport-button");
+    repeat.set_tooltip_text(Some("Режим повтора"));
     let shuffle = gtk::ToggleButton::with_label("⤨");
+    shuffle.add_css_class("shuffle-button");
     shuffle.set_active(shuffle_enabled);
     shuffle.set_tooltip_text(Some("Случайное воспроизведение"));
-    let time = gtk::Label::new(Some("0:00 / 0:00"));
+
+    let transport = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    transport.add_css_class("transport-controls");
+    for button in [&prev, &play, &stop, &next, &repeat, &shuffle] {
+        transport.append(button);
+    }
+    let player_top = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    player_top.add_css_class("player-top");
+    player_top.append(&cover_box);
+    player_top.append(&track_info);
+    let center_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    center_spacer.set_hexpand(true);
+    player_top.append(&center_spacer);
+    player_top.append(&transport);
+    let right_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    right_spacer.set_hexpand(true);
+    player_top.append(&right_spacer);
+
+    let mute = gtk::ToggleButton::with_label("◖");
+    mute.set_tooltip_text(Some("Выключить звук"));
+    let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
+    volume.set_value(initial_volume);
+    volume.set_draw_value(false);
+    volume.set_width_request(104);
+    volume.set_tooltip_text(Some("Громкость"));
+    let volume_group = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+    volume_group.add_css_class("volume-controls");
+    volume_group.append(&mute);
+    volume_group.append(&volume);
+    player_top.append(&volume_group);
+
+    let progress = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    progress.add_css_class("progress-row");
+    let time = gtk::Label::new(Some("—:— / —:—"));
     time.add_css_class("time-label");
-    time.set_width_request(100);
+    time.set_width_request(96);
     let seek = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 1.0);
     seek.set_hexpand(true);
     seek.set_draw_value(false);
     seek.set_sensitive(false);
     seek.add_css_class("seek-control");
-    let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
-    volume.set_value(initial_volume);
-    volume.set_draw_value(false);
-    volume.set_width_request(100);
-    volume.set_tooltip_text(Some("Громкость"));
-    let mute = gtk::ToggleButton::with_label("◖");
-    mute.set_tooltip_text(Some("Выключить звук"));
-
-    for widget in [
-        cover_box.upcast_ref::<gtk::Widget>(),
-        track_info.upcast_ref::<gtk::Widget>(),
-        prev.upcast_ref::<gtk::Widget>(),
-        play.upcast_ref::<gtk::Widget>(),
-        stop.upcast_ref::<gtk::Widget>(),
-        next.upcast_ref::<gtk::Widget>(),
-        repeat.upcast_ref::<gtk::Widget>(),
-        shuffle.upcast_ref::<gtk::Widget>(),
-        time.upcast_ref::<gtk::Widget>(),
-        seek.upcast_ref::<gtk::Widget>(),
-        volume.upcast_ref::<gtk::Widget>(),
-        mute.upcast_ref::<gtk::Widget>(),
-    ] {
-        playerbar.append(widget);
-    }
+    progress.append(&time);
+    progress.append(&seek);
+    playerbar.append(&player_top);
+    playerbar.append(&progress);
     root.append(&playerbar);
     window.set_child(Some(&root));
 
@@ -374,6 +406,7 @@ pub(crate) fn build(
         heading,
         search,
         sort_dropdown,
+        actions,
         create_playlist_button,
         rename_playlist_button,
         delete_playlist_button,
