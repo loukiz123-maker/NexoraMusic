@@ -25,10 +25,6 @@ impl AudioEngine {
         self.pipeline.set_state(state)
     }
 
-    pub(crate) fn current_state(&self) -> gst::State {
-        self.pipeline.current_state()
-    }
-
     pub(crate) fn set_uri(&self, uri: &str) {
         self.pipeline.set_property("uri", uri);
     }
@@ -37,19 +33,33 @@ impl AudioEngine {
         self.pipeline.set_property("volume", volume.clamp(0.0, 1.0));
     }
 
-    pub(crate) fn seek_seconds(&self, seconds: u64) {
-        let _ = self.pipeline.seek_simple(
-            gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
-            gst::ClockTime::from_seconds(seconds),
-        );
+    pub(crate) fn seek_seconds(&self, seconds: u64) -> bool {
+        let duration = self.duration_seconds();
+        let bounded = if duration == 0 {
+            seconds
+        } else {
+            seconds.min(duration)
+        };
+        self.pipeline
+            .seek_simple(
+                gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
+                gst::ClockTime::from_seconds(bounded),
+            )
+            .is_ok()
     }
 
     pub(crate) fn position_seconds(&self) -> u64 {
-        self.pipeline.query_position::<gst::ClockTime>().map(|v| v.seconds()).unwrap_or(0)
+        self.pipeline
+            .query_position::<gst::ClockTime>()
+            .map(|v| v.seconds())
+            .unwrap_or(0)
     }
 
     pub(crate) fn duration_seconds(&self) -> u64 {
-        self.pipeline.query_duration::<gst::ClockTime>().map(|v| v.seconds()).unwrap_or(0)
+        self.pipeline
+            .query_duration::<gst::ClockTime>()
+            .map(|v| v.seconds())
+            .unwrap_or(0)
     }
 
     pub(crate) fn pop_playback_message(&self) -> Option<gst::Message> {

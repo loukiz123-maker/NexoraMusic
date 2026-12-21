@@ -69,6 +69,68 @@ pub(crate) fn build(
     brand.add_css_class("brand");
     topbar.append(&brand_mark);
     topbar.append(&brand);
+    let menu = gio::Menu::new();
+    for (title, entries) in [
+        (
+            "Файл",
+            vec![
+                ("Открыть файлы…  Ctrl+O", "app.open-files"),
+                ("Добавить папку…", "app.add-folder"),
+                ("Выход  Ctrl+Q", "app.quit"),
+            ],
+        ),
+        (
+            "Медиатека",
+            vec![
+                ("Пересканировать  F5", "app.rescan"),
+                ("Поиск  Ctrl+F", "app.search"),
+            ],
+        ),
+        (
+            "Воспроизведение",
+            vec![
+                ("Play / Pause  Space", "app.play-pause"),
+                ("Стоп  S", "app.stop"),
+                ("Предыдущий  Ctrl+←", "app.previous"),
+                ("Следующий  Ctrl+→", "app.next"),
+                ("Повторить режим", "app.repeat"),
+                ("Перемешать", "app.shuffle"),
+            ],
+        ),
+        (
+            "Очередь",
+            vec![
+                ("Добавить выбранное в очередь", "app.queue-add-selected"),
+                ("Очистить очередь", "app.clear-queue"),
+                ("Удалить выбранное  Delete", "app.remove-selected"),
+            ],
+        ),
+        (
+            "Плейлисты",
+            vec![
+                ("Создать…", "app.new-playlist"),
+                ("Импортировать M3U…", "app.import-playlist"),
+                ("Экспортировать выбранный…", "app.export-playlist"),
+            ],
+        ),
+        (
+            "Вид",
+            vec![
+                ("Очередь", "app.view-queue"),
+                ("Все треки", "app.view-tracks"),
+                ("Сейчас играет", "app.view-now-playing"),
+            ],
+        ),
+        ("Справка", vec![("О программе и диагностике", "app.about")]),
+    ] {
+        let section = gio::Menu::new();
+        for (label, action) in entries {
+            section.append(Some(label), Some(action));
+        }
+        menu.append_submenu(Some(title), &section);
+    }
+    let menu_bar = gtk::PopoverMenuBar::from_model(Some(&menu));
+    topbar.append(&menu_bar);
     let header_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     header_spacer.set_hexpand(true);
 
@@ -144,11 +206,7 @@ pub(crate) fn build(
     heading.add_css_class("page-title");
     heading.set_xalign(0.0);
     heading.set_hexpand(true);
-    let sort_dropdown = gtk::DropDown::from_strings(&[
-        "Название",
-        "Исполнитель",
-        "Альбом",
-    ]);
+    let sort_dropdown = gtk::DropDown::from_strings(&["Название", "Исполнитель", "Альбом"]);
     sort_dropdown.add_css_class("sort-control");
     sort_dropdown.set_halign(gtk::Align::End);
     sort_dropdown.set_sensitive(false);
