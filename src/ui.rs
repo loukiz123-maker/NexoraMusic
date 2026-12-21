@@ -252,7 +252,9 @@ pub(crate) fn build(
     move_down_button.set_tooltip_text(Some("Переместить вниз"));
     let remove_track_button = gtk::Button::with_label("Убрать трек");
     remove_track_button.add_css_class("danger-button");
-    remove_track_button.set_tooltip_text(Some("Убрать запись из текущего списка без удаления исходного аудиофайла"));
+    remove_track_button.set_tooltip_text(Some(
+        "Убрать запись из текущего списка без удаления исходного аудиофайла",
+    ));
     for button in [
         &create_playlist_button,
         &rename_playlist_button,
