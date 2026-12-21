@@ -7,6 +7,7 @@ use std::fs;
 use crate::audio::AudioEngine;
 use crate::domain::{Playlist, Queue, RepeatMode, Settings, DEFAULT_VOLUME};
 use crate::library::{self, scan_roots, ScanResult, Track};
+use crate::ui;
 
 const APP_ID: &str = "org.nexora.Music";
 const MAX_VISIBLE_ROWS: usize = 1000;
@@ -368,56 +369,14 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         Ok(engine)=>engine,
         Err(error)=>{ show_startup_error(app, &format!("{error}. Установите пакеты gstreamer и gst-plugins-base.")); return; }
     };
-    let window=gtk::ApplicationWindow::builder().application(app).title("NexoraMusic").default_width(1080).default_height(720).build();
-    window.set_widget_name("nexoramusic-window");
-    window.add_css_class("nexora-window");
-    let root=gtk::Box::new(gtk::Orientation::Vertical,0);
-    let content=gtk::Box::new(gtk::Orientation::Horizontal,0);
-    let sidebar=gtk::Box::new(gtk::Orientation::Vertical,12); sidebar.set_width_request(220); sidebar.add_css_class("sidebar");
-    let brand=gtk::Label::new(Some("NEXORA\nMUSIC")); brand.add_css_class("brand"); brand.set_xalign(0.0); sidebar.append(&brand);
-    let nav=gtk::Label::new(Some("МЕДИАТЕКА")); nav.add_css_class("section-label"); nav.set_xalign(0.0); sidebar.append(&nav);
-    let queue_nav=gtk::Button::with_label("♫  Очередь"); let tracks_nav=gtk::Button::with_label("Все треки");
-    let artists_nav=gtk::Button::with_label("Исполнители"); let albums_nav=gtk::Button::with_label("Альбомы"); let folders_nav=gtk::Button::with_label("Папки");
-    let playlists_nav=gtk::Button::with_label("Плейлисты"); let now_playing_nav=gtk::Button::with_label("Сейчас играет"); let missing_nav=gtk::Button::with_label("Пропавшие файлы");
-    for b in [&queue_nav,&tracks_nav,&artists_nav,&albums_nav,&folders_nav,&playlists_nav,&now_playing_nav,&missing_nav] { b.add_css_class("nav-button"); sidebar.append(b); }
-    let spacer=gtk::Box::new(gtk::Orientation::Vertical,0); spacer.set_vexpand(true); sidebar.append(&spacer);
-    let folder_button=gtk::Button::with_label("＋  Добавить папку"); folder_button.add_css_class("accent-button"); sidebar.append(&folder_button);
-    let rescan_button=gtk::Button::with_label("Пересканировать"); rescan_button.add_css_class("nav-button"); sidebar.append(&rescan_button);
-    let open_button=gtk::Button::with_label("Открыть файлы"); open_button.add_css_class("nav-button"); sidebar.append(&open_button);
-    let reset_button=gtk::Button::with_label("Сбросить настройки"); reset_button.add_css_class("nav-button"); sidebar.append(&reset_button);
-    let main=gtk::Box::new(gtk::Orientation::Vertical,14); main.set_hexpand(true); main.set_vexpand(true); main.set_margin_top(26); main.set_margin_start(28); main.set_margin_end(28); main.set_margin_bottom(18);
-    let heading=gtk::Label::new(Some("Очередь воспроизведения")); heading.add_css_class("page-title"); heading.set_xalign(0.0); main.append(&heading);
-    let search=gtk::SearchEntry::new(); search.set_placeholder_text(Some("Поиск по названию, исполнителю или альбому")); main.append(&search);
-    let sort_dropdown=gtk::DropDown::from_strings(&["Сортировка: название","Сортировка: исполнитель","Сортировка: альбом"]); sort_dropdown.set_halign(gtk::Align::Start); sort_dropdown.set_sensitive(false); main.append(&sort_dropdown);
-    let hint=gtk::Label::new(Some("Откройте аудиофайлы или перетащите их сюда. Исходные файлы не изменяются.")); hint.add_css_class("muted"); hint.set_xalign(0.0); hint.set_wrap(true); main.append(&hint);
-    let actions=gtk::Box::new(gtk::Orientation::Horizontal,6);
-    let create_playlist_button=gtk::Button::with_label("Новый плейлист"); let rename_playlist_button=gtk::Button::with_label("Переименовать");
-    let delete_playlist_button=gtk::Button::with_label("Удалить плейлист"); let add_list_button=gtk::Button::with_label("Добавить выбранное / список");
-    let move_up_button=gtk::Button::with_label("↑"); let move_down_button=gtk::Button::with_label("↓"); let remove_track_button=gtk::Button::with_label("Убрать трек");
-    for button in [&create_playlist_button,&rename_playlist_button,&delete_playlist_button,&add_list_button,&move_up_button,&move_down_button,&remove_track_button] { actions.append(button); }
-    main.append(&actions);
-    let scroll=gtk::ScrolledWindow::builder().hexpand(true).vexpand(true).build();
-    let list=gtk::ListBox::new(); list.set_selection_mode(gtk::SelectionMode::Single); list.add_css_class("track-list"); scroll.set_child(Some(&list)); main.append(&scroll);
-    let status=gtk::Label::new(Some("Готово к воспроизведению")); status.add_css_class("status"); status.set_xalign(0.0); main.append(&status);
-    content.append(&sidebar); content.append(&main); root.append(&content);
-    let playerbar=gtk::Box::new(gtk::Orientation::Horizontal,14); playerbar.set_margin_top(12); playerbar.set_margin_bottom(12); playerbar.set_margin_start(18); playerbar.set_margin_end(18); playerbar.add_css_class("player-bar");
-    let cover_image=gtk::Picture::new(); cover_image.set_size_request(52,52); cover_image.set_can_shrink(true);
-    let cover_fallback=gtk::Label::new(Some("♫")); cover_fallback.add_css_class("cover-placeholder");
-    let cover_box=gtk::Overlay::new(); cover_box.set_size_request(52,52); cover_box.set_child(Some(&cover_image)); cover_box.add_overlay(&cover_fallback);
-    let now_picture=gtk::Picture::new(); now_picture.set_size_request(300,300); now_picture.set_can_shrink(true);
-    let info=gtk::Box::new(gtk::Orientation::Vertical,3); info.set_width_request(190);
-    let title=gtk::Label::new(Some("Ничего не играет")); title.set_xalign(0.0); title.set_ellipsize(gtk::pango::EllipsizeMode::End); title.add_css_class("track-title");
-    let artist=gtk::Label::new(Some("Выберите аудиофайл")); artist.set_xalign(0.0); artist.add_css_class("muted"); info.append(&title); info.append(&artist);
-    let prev=gtk::Button::with_label("|◀"); let play=gtk::Button::with_label("▶"); play.add_css_class("play-button"); let stop=gtk::Button::with_label("■"); stop.set_tooltip_text(Some("Остановить")); let next=gtk::Button::with_label("▶|");
-    let repeat=gtk::Button::with_label(settings.repeat.label()); let shuffle=gtk::ToggleButton::with_label("⤨"); shuffle.set_active(settings.shuffle); shuffle.set_tooltip_text(Some("Случайный следующий трек"));
-    let time=gtk::Label::new(Some("0:00 / 0:00")); time.set_width_request(95);
-    let seek=gtk::Scale::with_range(gtk::Orientation::Horizontal,0.0,1.0,1.0); seek.set_hexpand(true); seek.set_draw_value(false); seek.set_sensitive(false);
-    let volume=gtk::Scale::with_range(gtk::Orientation::Horizontal,0.0,1.0,0.01); volume.set_value(settings.volume); volume.set_draw_value(false); volume.set_width_request(100); volume.set_tooltip_text(Some("Громкость"));
-    let mute=gtk::ToggleButton::with_label("◖" ); mute.set_tooltip_text(Some("Выключить звук"));
-    playerbar.append(&cover_box); playerbar.append(&info); playerbar.append(&prev); playerbar.append(&play); playerbar.append(&stop); playerbar.append(&next); playerbar.append(&repeat); playerbar.append(&shuffle); playerbar.append(&time); playerbar.append(&seek); playerbar.append(&volume); playerbar.append(&mute);
-    root.append(&playerbar); window.set_child(Some(&root));
-    let css=gtk::CssProvider::new(); css.load_from_data(include_str!("style.css"));
-    gtk::style_context_add_provider_for_display(&gtk::gdk::Display::default().expect("No display"), &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    let ui=ui::build(app,settings.volume,settings.repeat.label(),settings.shuffle);
+    let ui::UiWidgets { window, queue_nav, tracks_nav, artists_nav, albums_nav, folders_nav,
+        playlists_nav, now_playing_nav, missing_nav, folder_button, rescan_button,
+        open_button, reset_button, heading, search, sort_dropdown,
+        create_playlist_button, rename_playlist_button, delete_playlist_button,
+        add_list_button, move_up_button, move_down_button, remove_track_button,
+        list, status, cover_image, cover_fallback, now_picture, title, artist,
+        prev, play, stop, next, repeat, shuffle, time, seek, volume, mute }=ui;
     let player=Rc::new(RefCell::new(Player { audio, queue: Queue::new(), library:Vec::new(), page:LibraryPage::Queue, sort:SortMode::Title, filter:None, selected_playlist:None, selected_row:Rc::new(Cell::new(None)), visible_paths:Vec::new(), group_actions:Vec::new(), row_count:0, scan_rx:None, scan_roots:None, scan_again:false, settings, settings_path:config, play_button:play.clone(), track_title:title, track_artist:artist, status, time_label:time, seek:seek.clone(), list:list.clone(), search:search.clone(), sort_control:sort_dropdown.clone(), volume_control:volume.clone(), shuffle_control:shuffle.clone(), repeat_control:repeat.clone(), mute_control:mute.clone(), cover_image:cover_image.clone(), cover_fallback:cover_fallback.clone(), now_picture:now_picture.clone(), heading:heading.clone(), updating_seek:false, muted:false, closed:false }));
     *state.borrow_mut()=Some(player.clone());
     let p=player.clone(); play.connect_clicked(move |_| p.borrow_mut().toggle_play());
