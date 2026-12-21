@@ -4,7 +4,7 @@ use gtk::prelude::*;
 use std::{cell::{Cell, RefCell}, collections::HashSet, path::{Path, PathBuf}, rc::Rc, sync::mpsc::{self, Receiver, TryRecvError}, time::Duration};
 #[cfg(test)]
 use std::fs;
-use crate::domain::{Queue, RepeatMode, Settings, DEFAULT_VOLUME};
+use crate::domain::{Playlist, Queue, RepeatMode, Settings, DEFAULT_VOLUME};
 use crate::library::{self, scan_roots, ScanResult, Track};
 
 const APP_ID: &str = "org.nexora.Music";
