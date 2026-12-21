@@ -27,25 +27,61 @@ jobs:
       - name: Run tests
         shell: bash
         run: |
-          if cargo test --verbose > "$RUNNER_TEMP/cargo-test.log" 2>&1; then
-            cat "$RUNNER_TEMP/cargo-test.log"
-          else
-            python3 - "$RUNNER_TEMP/cargo-test.log" <<'PY'
-          import re, sys
-          for line in open(sys.argv[1], errors="replace"):
-              line=line.rstrip()
-              if re.search(r"error(?:\[E\d+\])?:|--> src/", line):
-                  print("::error::" + line)
+          set +e
+          cargo test --verbose --message-format=json > "$RUNNER_TEMP/cargo-events.jsonl" 2> "$RUNNER_TEMP/cargo-test.log"
+          result=$?
+          set -e
+          python3 - "$RUNNER_TEMP/cargo-events.jsonl" "$RUNNER_TEMP/cargo-test.log" "$GITHUB_STEP_SUMMARY" "$result" <<'PY'
+          import json, sys
+          events_path, log_path, summary_path, result = sys.argv[1:]
+          result = int(result)
+          diagnostics = []
+          try:
+              with open(events_path, encoding="utf-8", errors="replace") as stream:
+                  for raw in stream:
+                      try:
+                          event = json.loads(raw)
+                      except json.JSONDecodeError:
+                          continue
+                      if event.get("reason") != "compiler-message":
+                          continue
+                      message = event.get("message", {})
+                      if message.get("level") != "error":
+                          continue
+                      spans = message.get("spans", [])
+                      span = next((item for item in spans if item.get("is_primary")), {})
+                      code = (message.get("code") or {}).get("code", "Rust error")
+                      text = message.get("message", "Compilation failed")
+                      location = ""
+                      if span:
+                          location = f"{span.get('file_name', '?')}:{span.get('line_start', '?')}:{span.get('column_start', '?')}: "
+                      diagnostics.append(f"{location}{code}: {text}")
+          except OSError:
+              pass
+          with open(summary_path, "a", encoding="utf-8") as summary:
+              if diagnostics:
+                  summary.write("### Rust compiler diagnostics\n\n")
+                  for item in diagnostics:
+                      summary.write(f"- `{item}`\n")
+          for item in diagnostics:
+              safe = item.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error::{safe}")
+          if result != 0 and not diagnostics:
+              print("::error::cargo test failed; see the attached cargo-test-log artifact for the complete output")
           PY
+          if [ "$result" -ne 0 ]; then
             tail -n 120 "$RUNNER_TEMP/cargo-test.log"
-            exit 1
+            exit "$result"
           fi
+          cat "$RUNNER_TEMP/cargo-test.log"
       - name: Preserve test output on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: cargo-test-log
-          path: ${{ runner.temp }}/cargo-test.log
+          path: |
+            ${{ runner.temp }}/cargo-test.log
+            ${{ runner.temp }}/cargo-events.jsonl
           if-no-files-found: warn
           retention-days: 7
       - name: Build release binary
