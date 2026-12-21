@@ -133,7 +133,11 @@ impl Player {
                 self.settings.recent.retain(|recent| recent != &path);
                 self.settings.recent.insert(0, path.clone());
                 self.settings.recent.truncate(50);
-                self.refresh_list();
+                if matches!(self.page, LibraryPage::Queue | LibraryPage::NowPlaying) {
+                    self.refresh_list();
+                } else {
+                    self.update_current_track_rows();
+                }
                 if self.page == LibraryPage::Queue {
                     if let Some(visible_index) =
                         self.visible_paths.iter().position(|item| item == &path)
@@ -422,6 +426,36 @@ impl Player {
         }
         self.update_action_visibility();
     }
+    fn update_current_track_rows(&self) {
+        let current_path = self
+            .queue
+            .current
+            .and_then(|current| self.queue.tracks.get(current));
+        let mut child = self.list.first_child();
+        while let Some(widget) = child {
+            child = widget.next_sibling();
+            let Ok(row) = widget.downcast::<gtk::ListBoxRow>() else {
+                continue;
+            };
+            let is_current = row
+                .widget_name()
+                .strip_prefix("track:")
+                .and_then(|value| value.parse::<usize>().ok())
+                .and_then(|index| self.visible_paths.get(index))
+                .is_some_and(|path| Some(path) == current_path);
+            if is_current {
+                row.add_css_class("current-track");
+            } else {
+                row.remove_css_class("current-track");
+            }
+            if let Some(content) = row.child().and_downcast::<gtk::Box>() {
+                if let Some(indicator) = content.first_child().and_downcast::<gtk::Label>() {
+                    indicator.set_text(if is_current { "♫" } else { "♪" });
+                }
+            }
+        }
+    }
+
     fn update_action_visibility(&self) {
         let in_playlist = self.page == LibraryPage::PlaylistTracks;
         let has_visible_tracks = !self.visible_paths.is_empty();
