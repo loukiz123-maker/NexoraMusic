@@ -334,9 +334,12 @@ pub(crate) fn build(
 
     let transport = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     transport.add_css_class("transport-controls");
-    for button in [&prev, &play, &stop, &next, &repeat, &shuffle] {
-        transport.append(button);
-    }
+    transport.append(&prev);
+    transport.append(&play);
+    transport.append(&stop);
+    transport.append(&next);
+    transport.append(&repeat);
+    transport.append(&shuffle);
     let player_top = gtk::Box::new(gtk::Orientation::Horizontal, 14);
     player_top.add_css_class("player-top");
     player_top.append(&cover_box);
