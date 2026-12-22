@@ -1,0 +1,454 @@
+/* NexoraMusic interface: original GTK4 skin, focused on readable library and playback. */
+* {
+  font-family: "Noto Sans", "Noto Sans CJK SC", sans-serif;
+}
+
+window.nexora-window {
+  background: #0d1114;
+  color: #eef4f4;
+}
+
+.app-shell {
+  background: #0d1114;
+}
+
+.topbar {
+  min-height: 58px;
+  padding: 0 24px;
+  background: #12191d;
+  border-bottom: 1px solid #253238;
+}
+
+.commandbar {
+  min-height: 60px;
+  padding: 9px 24px;
+  background: #10171b;
+  border-bottom: 1px solid #253238;
+}
+
+popovermenubar {
+  background: transparent;
+}
+
+popovermenubar > button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #aebfbd;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+popovermenubar > button:hover,
+popovermenubar > button:checked,
+popovermenubar > button:focus {
+  border-color: #42c9ab;
+  background: #1b292b;
+  color: #f1fbf9;
+}
+
+.brand-mark {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 11px;
+  background: #11a88d;
+  color: #061512;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.brand {
+  color: #effaf7;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.sidebar {
+  padding: 24px 14px 18px 18px;
+  background: #11181c;
+  border-right: 1px solid #253238;
+}
+
+.section-label {
+  padding: 0 10px;
+  color: #7f9594;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.nav-button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #b9c8c7;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+}
+
+.nav-button:hover,
+.nav-button:focus {
+  border-color: #2b5550;
+  background: #1b292b;
+  color: #f1fbf9;
+}
+
+.nav-button.active {
+  border-color: #24564f;
+  background: linear-gradient(90deg, #173b34, #192b2a);
+  color: #a8f0dc;
+  font-weight: 700;
+}
+
+.accent-button,
+.play-button {
+  border: 0;
+  border-radius: 10px;
+  background: #12a98e;
+  color: #071713;
+  font-weight: 750;
+}
+
+.accent-button {
+  min-height: 38px;
+  padding: 0 15px;
+}
+
+.accent-button:hover,
+.play-button:hover {
+  background: #36c5a8;
+}
+
+.toolbar-button,
+.utility-button,
+.transport-button,
+.danger-button {
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid #2d3d42;
+  border-radius: 8px;
+  background: #1a2429;
+  color: #cfdddc;
+  font-size: 12px;
+}
+
+.toolbar-button:hover,
+.utility-button:hover,
+.transport-button:hover {
+  background: #25343a;
+  color: #f3fbfa;
+}
+
+.toolbar-button:focus,
+.accent-button:focus,
+.transport-button:focus,
+.play-button:focus,
+.danger-button:focus {
+  border-color: #42c9ab;
+}
+
+.utility-button {
+  min-height: 34px;
+  background: transparent;
+  border-color: transparent;
+  color: #91a4a3;
+}
+
+.danger-button {
+  color: #e9aaa5;
+}
+
+.danger-button:hover {
+  background: #392322;
+  border-color: #70413d;
+}
+
+.page-title {
+  color: #f3f8f7;
+  font-size: 27px;
+  font-weight: 780;
+}
+
+.muted {
+  color: #8fa2a1;
+  font-size: 12px;
+}
+
+.page-caption {
+  color: #809592;
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+
+entry,
+searchentry {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #2b3a3e;
+  border-radius: 10px;
+  background: #172125;
+  color: #eef5f4;
+  caret-color: #38c5a9;
+}
+
+entry:focus,
+searchentry:focus {
+  border-color: #1cb99b;
+}
+
+.sort-control {
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid #2b3a3e;
+  border-radius: 8px;
+  background: #172125;
+  color: #cfdddc;
+}
+
+.library-actions {
+  padding: 8px;
+  border: 1px solid #233238;
+  border-radius: 12px;
+  background: #121a1e;
+}
+
+.library-scroll {
+  border: 1px solid #243237;
+  border-radius: 13px;
+  background: #11181c;
+}
+
+.track-list {
+  padding: 7px;
+  background: transparent;
+}
+
+.track-list row {
+  min-height: 48px;
+  margin: 2px 0;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #d7e1e0;
+}
+
+.track-list row:hover {
+  background: #1a272b;
+}
+
+.track-list row:selected {
+  border-color: #24564f;
+  background: #17352f;
+  color: #f3fffc;
+}
+
+.track-list row.library-track-row {
+  min-height: 66px;
+  margin: 3px 2px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+}
+
+.track-list row.library-track-row:hover {
+  background: #19272b;
+}
+
+.track-list row.library-track-row:selected,
+.track-list row.library-track-row.current-track {
+  border-color: #28594f;
+  background: #17352f;
+}
+
+.track-indicator {
+  min-width: 24px;
+  color: #6d8784;
+  font-size: 16px;
+}
+
+.current-track .track-indicator {
+  color: #46d6b5;
+}
+
+.library-track-title {
+  color: #e7f0ee;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.current-track .library-track-title {
+  color: #b5f5e4;
+}
+
+.library-track-details {
+  color: #8da3a0;
+  font-size: 11px;
+}
+
+.track-duration {
+  min-width: 54px;
+  color: #a6b7b5;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-list row.empty-state-row {
+  min-height: 300px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.empty-state-icon {
+  color: #41c7a8;
+  font-size: 38px;
+}
+
+.empty-state-title {
+  color: #edf7f4;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.empty-state-description {
+  color: #91a6a3;
+  font-size: 12px;
+}
+
+.track-label {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.now-playing-row {
+  min-height: 280px;
+  margin: 12px;
+  padding: 24px;
+  border: 1px solid #26423f;
+  border-radius: 18px;
+  background: #14211f;
+}
+
+.now-playing-text {
+  color: #f3faf8;
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.now-cover-placeholder {
+  min-width: 300px;
+  min-height: 300px;
+  border-radius: 20px;
+  background: #1b3833;
+  color: #67d5bb;
+  font-size: 90px;
+}
+
+.status {
+  color: #93aaa7;
+  font-size: 11px;
+}
+
+.player-bar {
+  min-height: 112px;
+  padding: 12px 24px 9px;
+  border-top: 1px solid #2a3a3e;
+  background: #131b1f;
+}
+
+.player-top {
+  min-height: 62px;
+}
+
+.transport-controls {
+  padding: 3px 7px;
+  border: 1px solid #283a3d;
+  border-radius: 14px;
+  background: #10191c;
+}
+
+.volume-controls {
+  min-width: 145px;
+}
+
+.progress-row {
+  min-height: 20px;
+  padding: 0 3px;
+}
+
+.cover-placeholder {
+  min-width: 52px;
+  min-height: 52px;
+  border-radius: 9px;
+  background: #1b3833;
+  color: #67d5bb;
+  font-size: 24px;
+}
+
+.track-title {
+  color: #eff8f6;
+  font-size: 13px;
+  font-weight: 720;
+}
+
+.time-label {
+  color: #a6b7b5;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+scale trough {
+  min-height: 5px;
+  border-radius: 5px;
+  background: #314145;
+}
+
+scale highlight {
+  border-radius: 5px;
+  background: #17b293;
+}
+
+scale slider {
+  min-width: 13px;
+  min-height: 13px;
+  border: 2px solid #e5fff8;
+  border-radius: 99px;
+  background: #17b293;
+}
+
+button:not(.accent-button):not(.play-button):not(.nav-button):not(.toolbar-button):not(.utility-button):not(.transport-button):not(.danger-button):not(.flat),
+togglebutton {
+  min-height: 34px;
+  border: 1px solid #2d3d42;
+  border-radius: 8px;
+  background: #1a2429;
+  color: #d7e3e1;
+}
+
+button:not(.accent-button):not(.play-button):not(.nav-button):not(.toolbar-button):not(.utility-button):not(.transport-button):not(.danger-button):not(.flat):hover,
+togglebutton:hover {
+  background: #25343a;
+}
+
+togglebutton:checked {
+  border-color: #168d78;
+  background: #173d36;
+  color: #a4f1dd;
+}
+
+.play-button {
+  min-width: 46px;
+  min-height: 46px;
+  border-radius: 23px;
+  font-size: 18px;
+}
