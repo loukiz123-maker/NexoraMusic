@@ -1,4 +1,4 @@
-use crate::audio::AudioEngine;
+use crate::audio::{self, AudioEngine};
 use crate::domain::{self, PlaybackState, Playlist, Queue, RepeatMode, Settings, DEFAULT_VOLUME};
 use crate::library::{self, scan_roots, ScanResult, Track};
 use crate::ui;
@@ -1522,7 +1522,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
     let p = player.clone();
     let key_window = window.clone();
     key_controller.connect_key_pressed(move |_, key, _, modifiers| {
-        if focus_is_text_input(key_window.focus())
+        if focus_is_text_input(gtk::prelude::RootExt::focus(&key_window))
             || modifiers.intersects(
                 gtk::gdk::ModifierType::CONTROL_MASK
                     | gtk::gdk::ModifierType::ALT_MASK
