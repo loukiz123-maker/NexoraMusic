@@ -264,6 +264,8 @@ pub(crate) struct Queue {
     pub(crate) tracks: Vec<PathBuf>,
     pub(crate) current: Option<usize>,
     shuffle_seen: Vec<usize>,
+    playback_history: Vec<PathBuf>,
+    history_cursor: Option<usize>,
 }
 impl Queue {
     pub(crate) fn new() -> Self {
@@ -271,6 +273,8 @@ impl Queue {
             tracks: vec![],
             current: None,
             shuffle_seen: vec![],
+            playback_history: vec![],
+            history_cursor: None,
         }
     }
 
@@ -285,36 +289,68 @@ impl Queue {
     }
 
     pub(crate) fn select(&mut self, index: usize) -> Option<PathBuf> {
-        if index < self.tracks.len() {
-            self.current = Some(index);
-            self.tracks.get(index).cloned()
-        } else {
-            None
+        let path = self.tracks.get(index)?.clone();
+        self.current = Some(index);
+        if self
+            .history_cursor
+            .and_then(|cursor| self.playback_history.get(cursor))
+            != Some(&path)
+        {
+            if let Some(cursor) = self.history_cursor {
+                self.playback_history.truncate(cursor + 1);
+            }
+            self.playback_history.push(path.clone());
+            self.history_cursor = Some(self.playback_history.len() - 1);
         }
+        Some(path)
+    }
+
+    pub(crate) fn previous_played(&mut self) -> Option<PathBuf> {
+        let cursor = self.history_cursor?;
+        if cursor == 0 {
+            return None;
+        }
+        let previous_cursor = cursor - 1;
+        let path = self.playback_history.get(previous_cursor)?.clone();
+        let index = self.tracks.iter().position(|track| track == &path)?;
+        self.history_cursor = Some(previous_cursor);
+        self.current = Some(index);
+        Some(path)
     }
 
     pub(crate) fn remove(&mut self, index: usize) -> Option<PathBuf> {
-        if index >= self.tracks.len() {
-            return None;
-        }
+        let removed = self.tracks.get(index)?.clone();
         self.shuffle_seen.retain(|seen| *seen != index);
         for seen in &mut self.shuffle_seen {
             if *seen > index {
                 *seen -= 1;
             }
         }
+        if let Some(cursor) = self.history_cursor {
+            let retained_through_cursor = self.playback_history[..=cursor]
+                .iter()
+                .filter(|path| *path != &removed)
+                .count();
+            self.playback_history.retain(|path| path != &removed);
+            self.history_cursor = retained_through_cursor
+                .checked_sub(1)
+                .map(|cursor| cursor.min(self.playback_history.len().saturating_sub(1)));
+        }
         if self.current == Some(index) {
             self.current = None;
         } else if self.current.is_some_and(|current| current > index) {
             self.current = self.current.map(|current| current - 1);
         }
-        Some(self.tracks.remove(index))
+        self.tracks.remove(index);
+        Some(removed)
     }
 
     pub(crate) fn clear(&mut self) {
         self.tracks.clear();
         self.current = None;
         self.shuffle_seen.clear();
+        self.playback_history.clear();
+        self.history_cursor = None;
     }
 
     pub(crate) fn move_item(&mut self, from: usize, to: usize) -> bool {
@@ -368,6 +404,18 @@ impl Queue {
         let len = self.tracks.len();
         if len == 0 {
             return None;
+        }
+        if let Some(next_cursor) = self
+            .history_cursor
+            .filter(|cursor| cursor + 1 < self.playback_history.len())
+            .map(|cursor| cursor + 1)
+        {
+            let path = self.playback_history[next_cursor].clone();
+            if let Some(index) = self.tracks.iter().position(|track| track == &path) {
+                self.current = Some(index);
+                self.history_cursor = Some(next_cursor);
+                return Some(path);
+            }
         }
         let Some(current) = self.current else {
             let path = self.select(choice % len)?;
@@ -442,8 +490,18 @@ mod tests {
         MockBackend {
             next_result: Err(()),
         }
+        .pause(&mut state);
+        assert_eq!(state, PlaybackState::Error);
+        MockBackend {
+            next_result: Err(()),
+        }
         .play(&mut state);
         assert_eq!(state, PlaybackState::Error);
+        MockBackend {
+            next_result: Ok(()),
+        }
+        .play(&mut state);
+        assert_eq!(state, PlaybackState::Playing);
         state.stop();
         assert_eq!(state, PlaybackState::Stopped);
     }
@@ -484,6 +542,21 @@ mod tests {
     }
 
     #[test]
+    fn shuffle_previous_uses_real_play_history_and_forward_replays_it() {
+        let paths = ["a.mp3", "b.mp3", "c.mp3"].map(PathBuf::from);
+        let mut queue = Queue::new();
+        queue.append(paths.clone());
+        queue.select(0);
+        let second = queue.step_shuffled(0, false).unwrap();
+        let third = queue.step_shuffled(0, false).unwrap();
+        assert_eq!(queue.previous_played(), Some(second.clone()));
+        assert_eq!(queue.previous_played(), Some(paths[0].clone()));
+        assert_eq!(queue.step_shuffled(0, false), Some(second));
+        assert_eq!(queue.current, Some(1));
+        assert_ne!(third, paths[0]);
+    }
+
+    #[test]
     fn clear_queue_never_touches_files_and_resets_current() {
         let mut queue = Queue::new();
         queue.append([PathBuf::from("/music/track.flac")]);
@@ -497,6 +570,8 @@ mod tests {
     fn seek_clamps_to_duration_but_keeps_requests_for_unknown_duration() {
         assert_eq!(bounded_seek_seconds(12, 10), 10);
         assert_eq!(bounded_seek_seconds(4, 10), 4);
+        assert_eq!(bounded_seek_seconds(0, 10), 0);
+        assert_eq!(bounded_seek_seconds(u64::MAX, 10), 10);
         assert_eq!(bounded_seek_seconds(12, 0), 12);
     }
 

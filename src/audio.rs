@@ -1,5 +1,15 @@
 use gst::prelude::*;
 
+pub(crate) fn playback_error_message(source: &str, error: &str, debug: Option<&str>) -> String {
+    let debug = debug
+        .filter(|details| !details.trim().is_empty())
+        .map(|details| format!(" Технические детали: {details}"))
+        .unwrap_or_default();
+    format!(
+        "Ошибка GStreamer в компоненте «{source}»: {error}.{debug} Проверьте доступность кодека и GStreamer plugins, аудиовыход PipeWire/PulseAudio и системную громкость."
+    )
+}
+
 /// Локальная абстракция над одним синхронизированным GStreamer playbin.
 pub(crate) struct AudioEngine {
     pipeline: gst::Element,
@@ -35,11 +45,7 @@ impl AudioEngine {
 
     pub(crate) fn seek_seconds(&self, seconds: u64) -> bool {
         let duration = self.duration_seconds();
-        let bounded = if duration == 0 {
-            seconds
-        } else {
-            seconds.min(duration)
-        };
+        let bounded = crate::domain::bounded_seek_seconds(seconds, duration);
         self.pipeline
             .seek_simple(
                 gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
@@ -67,5 +73,31 @@ impl AudioEngine {
             gst::ClockTime::ZERO,
             &[gst::MessageType::Eos, gst::MessageType::Error],
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::playback_error_message;
+
+    #[test]
+    fn backend_error_diagnostic_identifies_component_and_recovery_checks() {
+        let message = playback_error_message(
+            "playbin0",
+            "No decoder available",
+            Some("missing decoder plugin"),
+        );
+        assert!(message.contains("playbin0"));
+        assert!(message.contains("No decoder available"));
+        assert!(message.contains("missing decoder plugin"));
+        assert!(message.contains("PipeWire/PulseAudio"));
+    }
+
+    #[test]
+    fn backend_error_diagnostic_omits_empty_technical_details() {
+        let message = playback_error_message("autoaudiosink0", "Device unavailable", Some(" "));
+        assert!(message.contains("autoaudiosink0"));
+        assert!(message.contains("Device unavailable"));
+        assert!(!message.contains("Технические детали:"));
     }
 }

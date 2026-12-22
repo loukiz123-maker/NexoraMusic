@@ -26,6 +26,7 @@ pub(crate) struct UiWidgets {
     pub(crate) move_down_button: gtk::Button,
     pub(crate) remove_track_button: gtk::Button,
     pub(crate) list: gtk::ListBox,
+    pub(crate) scroll: gtk::ScrolledWindow,
     pub(crate) status: gtk::Label,
     pub(crate) cover_image: gtk::Picture,
     pub(crate) cover_fallback: gtk::Label,
@@ -53,9 +54,10 @@ pub(crate) fn build(
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("NexoraMusic")
-        .default_width(1200)
-        .default_height(780)
+        .default_width(1024)
+        .default_height(640)
         .build();
+    window.set_size_request(720, 520);
     window.set_widget_name("nexoramusic-window");
     window.add_css_class("nexora-window");
 
@@ -423,6 +425,7 @@ pub(crate) fn build(
         move_down_button,
         remove_track_button,
         list,
+        scroll,
         status,
         cover_image,
         cover_fallback,

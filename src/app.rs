@@ -37,7 +37,7 @@ enum SortMode {
     Artist,
     Album,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum GroupAction {
     Artist(String),
     Album { album: String, artist: String },
@@ -73,6 +73,7 @@ struct Player {
     time_label: gtk::Label,
     seek: gtk::Scale,
     list: gtk::ListBox,
+    scroll: gtk::ScrolledWindow,
     actions_container: gtk::Box,
     nav_buttons: Vec<(LibraryPage, gtk::Button)>,
     create_playlist_control: gtk::Button,
@@ -92,7 +93,8 @@ struct Player {
     cover_fallback: gtk::Label,
     now_picture: gtk::Picture,
     heading: gtk::Label,
-    updating_seek: bool,
+    updating_seek: Rc<Cell<bool>>,
+    updating_shuffle: Rc<Cell<bool>>,
     muted: bool,
     closed: bool,
 }
@@ -121,7 +123,16 @@ impl Player {
         }
         self.request_metadata(&path);
         let uri = gio::File::for_path(&path).uri();
-        let _ = self.audio.set_state(gst::State::Null);
+        if let Err(error) = self.audio.set_state(gst::State::Null) {
+            self.playback_state.apply_play_result(Err(()));
+            self.play_button.set_label("▶");
+            self.set_status(&audio::playback_error_message(
+                "playbin",
+                &format!("Не удалось подготовить pipeline для нового файла: {error}"),
+                None,
+            ));
+            return;
+        }
         self.audio.set_uri(uri.as_str());
         match self.audio.set_state(gst::State::Playing) {
             Ok(_) => {
@@ -148,10 +159,14 @@ impl Player {
                     }
                 }
             }
-            Err(e) => {
+            Err(error) => {
                 self.playback_state.apply_play_result(Err(()));
                 self.play_button.set_label("▶");
-                self.set_status(&format!("Не удалось запустить воспроизведение: {e}"));
+                self.set_status(&audio::playback_error_message(
+                    "playbin",
+                    &format!("Не удалось запустить pipeline: {error}"),
+                    None,
+                ));
             }
         }
     }
@@ -185,6 +200,23 @@ impl Player {
         }
     }
     fn refresh_list(&mut self) {
+        let scroll_position = self.scroll.vadjustment().value();
+        let selected_name = self
+            .list
+            .selected_row()
+            .map(|row| row.widget_name().to_string());
+        let selected_path = selected_name
+            .as_deref()
+            .and_then(|name| name.strip_prefix("track:"))
+            .and_then(|index| index.parse::<usize>().ok())
+            .and_then(|index| self.visible_paths.get(index))
+            .cloned();
+        let selected_group = selected_name
+            .as_deref()
+            .and_then(|name| name.strip_prefix("group:"))
+            .and_then(|index| index.parse::<usize>().ok())
+            .and_then(|index| self.group_actions.get(index))
+            .cloned();
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
         }
@@ -236,9 +268,13 @@ impl Player {
                         matches.then_some(i)
                     })
                     .collect();
+                let album_page = matches!(filter, Some(GroupAction::Album { .. }));
                 indexes.sort_by(|&ai, &bi| {
                     let a = &self.library[ai];
                     let b = &self.library[bi];
+                    if album_page {
+                        return library::compare_album_order(a, b);
+                    }
                     match self.sort {
                         SortMode::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
                         SortMode::Artist => a
@@ -250,7 +286,7 @@ impl Player {
                             .album
                             .to_lowercase()
                             .cmp(&b.album.to_lowercase())
-                            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
+                            .then_with(|| library::compare_album_order(a, b)),
                     }
                 });
                 for i in indexes.into_iter().take(MAX_VISIBLE_ROWS) {
@@ -425,6 +461,32 @@ impl Player {
             );
         }
         self.update_action_visibility();
+        let restore_name = selected_path
+            .and_then(|path| {
+                self.visible_paths
+                    .iter()
+                    .position(|visible| visible == &path)
+                    .map(|index| format!("track:{index}"))
+            })
+            .or_else(|| {
+                selected_group.and_then(|action| {
+                    self.group_actions
+                        .iter()
+                        .position(|visible| visible == &action)
+                        .map(|index| format!("group:{index}"))
+                })
+            });
+        if let Some(restore_name) = restore_name {
+            for index in 0..self.row_count {
+                if let Some(row) = self.list.row_at_index(index as i32) {
+                    if row.widget_name() == restore_name {
+                        self.list.select_row(Some(&row));
+                        break;
+                    }
+                }
+            }
+        }
+        self.scroll.vadjustment().set_value(scroll_position);
     }
     fn update_current_track_rows(&self) {
         let current_path = self
@@ -506,6 +568,7 @@ impl Player {
         }
     }
     fn set_page(&mut self, page: LibraryPage) {
+        self.list.unselect_all();
         self.page = page;
         self.sort_control.set_sensitive(page == LibraryPage::Tracks);
         self.filter = None;
@@ -756,6 +819,8 @@ impl Player {
                     .to_owned(),
                 artist: "Исполнитель не указан".into(),
                 album: "Альбом не указан".into(),
+                disc_number: None,
+                track_number: None,
                 duration_seconds: 0,
                 cover: None,
             })
@@ -1018,6 +1083,16 @@ impl Player {
         let mode = self.settings.repeat;
         if let Some(i) = self.queue.current {
             let count = self.queue.tracks.len();
+            if direction < 0 && self.settings.shuffle && count > 1 {
+                if let Some(path) = self.queue.previous_played() {
+                    if let Some(index) = self.queue.tracks.iter().position(|item| item == &path) {
+                        self.play_path(index);
+                    }
+                } else {
+                    self.play_path(i);
+                }
+                return;
+            }
             if direction > 0 && i + 1 == count && mode == RepeatMode::One {
                 self.play_path(i);
                 return;
@@ -1102,6 +1177,37 @@ fn default_music_folders() -> Vec<PathBuf> {
         .into_iter()
         .collect()
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GlobalShortcut {
+    PlayPause,
+    Stop,
+}
+
+fn shortcut_for_character(character: char, text_input_focused: bool) -> Option<GlobalShortcut> {
+    if text_input_focused {
+        return None;
+    }
+    match character.to_ascii_lowercase() {
+        ' ' => Some(GlobalShortcut::PlayPause),
+        's' => Some(GlobalShortcut::Stop),
+        _ => None,
+    }
+}
+
+fn focus_is_text_input(mut focus: Option<gtk::Widget>) -> bool {
+    while let Some(widget) = focus {
+        if widget.is::<gtk::Entry>()
+            || widget.is::<gtk::SearchEntry>()
+            || widget.is::<gtk::TextView>()
+        {
+            return true;
+        }
+        focus = widget.parent();
+    }
+    false
+}
+
 pub(crate) fn run() -> glib::ExitCode {
     let app = gtk::Application::builder()
         .application_id(APP_ID)
@@ -1199,6 +1305,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         move_down_button,
         remove_track_button,
         list,
+        scroll,
         status,
         cover_image,
         cover_fallback,
@@ -1245,6 +1352,7 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         time_label: time,
         seek: seek.clone(),
         list: list.clone(),
+        scroll: scroll.clone(),
         actions_container: actions,
         nav_buttons: vec![
             (LibraryPage::Queue, queue_nav.clone()),
@@ -1273,7 +1381,8 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         cover_fallback: cover_fallback.clone(),
         now_picture: now_picture.clone(),
         heading: heading.clone(),
-        updating_seek: false,
+        updating_seek: Rc::new(Cell::new(false)),
+        updating_shuffle: Rc::new(Cell::new(false)),
         muted: false,
         closed: false,
     }));
@@ -1295,7 +1404,11 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         x.save();
     });
     let p = player.clone();
+    let shuffle_update_guard = player.borrow().updating_shuffle.clone();
     shuffle.connect_toggled(move |b| {
+        if shuffle_update_guard.get() {
+            return;
+        }
         let mut x = p.borrow_mut();
         x.settings.shuffle = b.is_active();
         x.save();
@@ -1316,13 +1429,15 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         b.set_label(if x.muted { "×" } else { "◖" });
     });
     let p = player.clone();
+    let seek_update_guard = player.borrow().updating_seek.clone();
     seek.connect_value_changed(move |s| {
+        if seek_update_guard.get() {
+            return;
+        }
         let mut x = p.borrow_mut();
-        if !x.updating_seek {
-            let seconds = s.value().max(0.0) as u64;
-            if !x.audio.seek_seconds(seconds) {
-                x.set_status("Не удалось переместиться по текущему аудиофайлу");
-            }
+        let seconds = s.value().max(0.0) as u64;
+        if !x.audio.seek_seconds(seconds) {
+            x.set_status("Не удалось переместиться по текущему аудиофайлу");
         }
     });
     let p = player.clone();
@@ -1402,6 +1517,35 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         x.closed = true;
         glib::Propagation::Proceed
     });
+    let key_controller = gtk::EventControllerKey::new();
+    key_controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let p = player.clone();
+    let key_window = window.clone();
+    key_controller.connect_key_pressed(move |_, key, _, modifiers| {
+        if focus_is_text_input(key_window.focus())
+            || modifiers.intersects(
+                gtk::gdk::ModifierType::CONTROL_MASK
+                    | gtk::gdk::ModifierType::ALT_MASK
+                    | gtk::gdk::ModifierType::SUPER_MASK,
+            )
+        {
+            return glib::Propagation::Proceed;
+        }
+        if key == gtk::gdk::Key::Delete {
+            p.borrow_mut().remove_selected_track();
+            return glib::Propagation::Stop;
+        }
+        match key
+            .to_unicode()
+            .and_then(|character| shortcut_for_character(character, false))
+        {
+            Some(GlobalShortcut::PlayPause) => p.borrow_mut().toggle_play(),
+            Some(GlobalShortcut::Stop) => p.borrow_mut().stop(),
+            None => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    });
+    window.add_controller(key_controller);
     let p = player.clone();
     let drop_target = gtk::DropTarget::new(gdk_file_list_type(), gtk::gdk::DragAction::COPY);
     drop_target.connect_drop(move |_, value, _, _| {
@@ -1533,13 +1677,18 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
                     }
                 }
                 gst::MessageView::Error(err) => {
-                    let details = err
-                        .debug()
-                        .map(|debug| format!(" ({debug})"))
-                        .unwrap_or_default();
+                    let source = msg
+                        .src()
+                        .map(|source| source.name().to_string())
+                        .unwrap_or_else(|| "неизвестный компонент".to_owned());
+                    let debug = err.debug().map(|details| details.to_string());
                     let _ = x.audio.set_state(gst::State::Null);
                     x.playback_state.apply_play_result(Err(()));
-                    x.set_status(&format!("Ошибка декодирования или аудиовыхода: {}{details}. Проверьте GStreamer plugins и системный вывод звука.", err.error()));
+                    x.set_status(&audio::playback_error_message(
+                        &source,
+                        &err.error().to_string(),
+                        debug.as_deref(),
+                    ));
                     x.play_button.set_label("▶");
                 }
                 _ => {}
@@ -1547,11 +1696,11 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
         }
         let pos = x.audio.position_seconds();
         let dur = x.audio.duration_seconds();
-        x.updating_seek = true;
+        x.updating_seek.set(true);
         x.seek.set_range(0.0, dur.max(1) as f64);
-        x.seek.set_value(pos as f64);
+        x.seek.set_value(pos.min(dur.max(1)) as f64);
         x.seek.set_sensitive(dur > 0);
-        x.updating_seek = false;
+        x.updating_seek.set(false);
         if dur > 0 {
             x.time_label.set_text(&format!(
                 "{} / {}",
@@ -1618,11 +1767,11 @@ fn install_actions(app: &gtk::Application, player: &Rc<RefCell<Player>>) {
     let p = player.clone();
     bind(
         "play-pause",
-        Some("space"),
+        None,
         Box::new(move || p.borrow_mut().toggle_play()),
     );
     let p = player.clone();
-    bind("stop", Some("s"), Box::new(move || p.borrow_mut().stop()));
+    bind("stop", None, Box::new(move || p.borrow_mut().stop()));
     let p = player.clone();
     bind(
         "previous",
@@ -1655,7 +1804,9 @@ fn install_actions(app: &gtk::Application, player: &Rc<RefCell<Player>>) {
             let mut player = p.borrow_mut();
             let enabled = !player.settings.shuffle;
             player.settings.shuffle = enabled;
+            player.updating_shuffle.set(true);
             player.shuffle_control.set_active(enabled);
+            player.updating_shuffle.set(false);
             player.save();
         }),
     );
@@ -1674,7 +1825,7 @@ fn install_actions(app: &gtk::Application, player: &Rc<RefCell<Player>>) {
     let p = player.clone();
     bind(
         "remove-selected",
-        Some("Delete"),
+        None,
         Box::new(move || p.borrow_mut().remove_selected_track()),
     );
     let p = player.clone();
@@ -2141,6 +2292,22 @@ fn start_scan(player: &Rc<RefCell<Player>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_key_shortcuts_do_not_consume_text_input() {
+        assert_eq!(
+            shortcut_for_character(' ', false),
+            Some(GlobalShortcut::PlayPause)
+        );
+        assert_eq!(
+            shortcut_for_character('S', false),
+            Some(GlobalShortcut::Stop)
+        );
+        assert_eq!(shortcut_for_character('s', true), None);
+        assert_eq!(shortcut_for_character(' ', true), None);
+        assert_eq!(shortcut_for_character('x', false), None);
+    }
+
     #[test]
     fn queue_moves_and_wraps_only_in_repeat_all() {
         let a = PathBuf::from("one.mp3");

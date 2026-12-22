@@ -26,6 +26,8 @@ pub struct Track {
     pub title: String,
     pub artist: String,
     pub album: String,
+    pub disc_number: Option<u32>,
+    pub track_number: Option<u32>,
     pub duration_seconds: u64,
     pub cover: Option<Arc<[u8]>>,
 }
@@ -36,6 +38,18 @@ pub struct ScanResult {
     pub missing_roots: Vec<PathBuf>,
     pub unreadable_directories: usize,
     pub truncated: bool,
+}
+
+pub(crate) fn compare_album_order(a: &Track, b: &Track) -> std::cmp::Ordering {
+    a.disc_number
+        .unwrap_or(1)
+        .cmp(&b.disc_number.unwrap_or(1))
+        .then_with(|| {
+            a.track_number
+                .unwrap_or(u32::MAX)
+                .cmp(&b.track_number.unwrap_or(u32::MAX))
+        })
+        .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
 }
 
 pub fn is_audio_file(path: &Path) -> bool {
@@ -207,6 +221,8 @@ fn read_track(path: PathBuf, cover_budget: &mut usize) -> Track {
         title: fallback,
         artist: "Исполнитель не указан".into(),
         album: "Альбом не указан".into(),
+        disc_number: None,
+        track_number: None,
         duration_seconds: 0,
         cover: None,
     };
@@ -224,6 +240,8 @@ fn read_track(path: PathBuf, cover_budget: &mut usize) -> Track {
         if let Some(value) = tag.album().filter(|s| !s.trim().is_empty()) {
             track.album = value.into_owned();
         }
+        track.disc_number = tag.disk();
+        track.track_number = tag.track();
         if *cover_budget > 0 {
             let picture = tag
                 .pictures()
@@ -258,6 +276,34 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ))
+    }
+
+    fn tagged_track(title: &str, disc_number: Option<u32>, track_number: Option<u32>) -> Track {
+        Track {
+            path: PathBuf::from(format!("/{title}.flac")),
+            title: title.to_owned(),
+            artist: "Artist".into(),
+            album: "Album".into(),
+            disc_number,
+            track_number,
+            duration_seconds: 0,
+            cover: None,
+        }
+    }
+
+    #[test]
+    fn album_order_prefers_disc_then_track_then_title() {
+        let later_disc = tagged_track("a", Some(2), Some(1));
+        let later_track = tagged_track("b", Some(1), Some(2));
+        let first_track = tagged_track("z", Some(1), Some(1));
+        assert_eq!(
+            compare_album_order(&first_track, &later_track),
+            std::cmp::Ordering::Less
+        );
+        assert_eq!(
+            compare_album_order(&later_track, &later_disc),
+            std::cmp::Ordering::Less
+        );
     }
 
     #[test]

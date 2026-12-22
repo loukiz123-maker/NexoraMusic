@@ -330,7 +330,7 @@ searchentry:focus {
 }
 
 .now-playing-row {
-  min-height: 380px;
+  min-height: 280px;
   margin: 12px;
   padding: 24px;
   border: 1px solid #26423f;
@@ -360,7 +360,7 @@ searchentry:focus {
 }
 
 .player-bar {
-  min-height: 122px;
+  min-height: 112px;
   padding: 12px 24px 9px;
   border-top: 1px solid #2a3a3e;
   background: #131b1f;
