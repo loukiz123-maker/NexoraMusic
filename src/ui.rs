@@ -148,7 +148,9 @@ pub(crate) fn build(
 
     let open_button = gtk::Button::with_label("Открыть файлы");
     open_button.add_css_class("toolbar-button");
-    open_button.set_tooltip_text(Some("Добавить выбранные аудиофайлы в очередь"));
+    open_button.set_tooltip_text(Some(
+        "Открыть выбранные аудиофайлы и начать воспроизведение с первого",
+    ));
     let folder_button = gtk::Button::with_label("Добавить папку");
     folder_button.add_css_class("accent-button");
     folder_button.set_tooltip_text(Some(

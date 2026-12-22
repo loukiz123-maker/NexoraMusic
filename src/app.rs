@@ -171,21 +171,42 @@ impl Player {
         }
     }
     fn add_paths(&mut self, paths: Vec<PathBuf>) {
+        self.add_paths_with_playback(paths, false);
+    }
+
+    fn open_paths(&mut self, paths: Vec<PathBuf>) {
+        self.add_paths_with_playback(paths, true);
+    }
+
+    fn add_paths_with_playback(&mut self, paths: Vec<PathBuf>, play_first_incoming: bool) {
         let mut added = 0;
         let mut metadata_paths = Vec::new();
-        for p in paths {
-            if p.is_file() && library::is_audio_file(&p) {
-                if !self.queue.tracks.contains(&p) {
-                    metadata_paths.push(p.clone());
-                    self.queue.tracks.push(p);
-                    added += 1;
+        let mut play_target = None;
+        for path in paths {
+            if path.is_file() && library::is_audio_file(&path) {
+                if play_target.is_none() {
+                    play_target = Some(path.clone());
                 }
-            } else if p.is_file() {
-                self.set_status(&format!("Формат не распознан как аудио: {}", p.display()));
+                if !self.queue.tracks.contains(&path) {
+                    if self.queue.append([path.clone()]) > 0 {
+                        metadata_paths.push(path);
+                        added += 1;
+                    } else {
+                        self.set_status("Очередь достигла предела в 30 000 треков");
+                    }
+                }
+            } else if path.is_file() {
+                self.set_status(&format!(
+                    "Формат не распознан как аудио: {}",
+                    path.display()
+                ));
             }
         }
+        if let Some(path) = &play_target {
+            metadata_paths.push(path.clone());
+        }
         self.request_metadata_batch(metadata_paths);
-        if added > 0 {
+        if added > 0 || (play_first_incoming && play_target.is_some()) {
             self.page = LibraryPage::Queue;
             self.sort_control.set_sensitive(false);
             self.filter = None;
@@ -195,7 +216,14 @@ impl Player {
         if added > 0 {
             self.set_status(&format!("Добавлено в очередь: {added}"));
         }
-        if self.queue.current.is_none() && !self.queue.tracks.is_empty() {
+        if play_first_incoming {
+            if let Some(index) = play_target
+                .as_ref()
+                .and_then(|path| self.queue.tracks.iter().position(|item| item == path))
+            {
+                self.play_path(index);
+            }
+        } else if self.queue.current.is_none() && !self.queue.tracks.is_empty() {
             self.play_path(0);
         }
     }
@@ -1227,7 +1255,7 @@ pub(crate) fn run() -> glib::ExitCode {
         }
         let paths = files.iter().filter_map(|f| f.path()).collect();
         if let Some(player) = open_state.borrow().as_ref() {
-            player.borrow_mut().add_paths(paths);
+            player.borrow_mut().open_paths(paths);
         }
     });
     app.run_with_args(&std::env::args().collect::<Vec<_>>())
@@ -2061,7 +2089,7 @@ fn open_files(player: &Rc<RefCell<Player>>) {
                         paths.push(f);
                     }
                 }
-                p.borrow_mut().add_paths(paths);
+                p.borrow_mut().open_paths(paths);
             }
             d.destroy();
         }
