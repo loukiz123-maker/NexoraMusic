@@ -419,6 +419,23 @@ mod tests {
     use glib::prelude::*;
     use gst::prelude::*;
 
+    /// `gst::init` не безопасен при одновременном вызове из нескольких
+    /// тестовых потоков, поэтому инициализация выполняется ровно один раз,
+    /// а тесты движка выполняются по очереди.
+    fn gst_lock() -> Option<std::sync::MutexGuard<'static, ()>> {
+        use std::sync::{Mutex, Once};
+        static INIT: Once = Once::new();
+        static LOCK: Mutex<()> = Mutex::new(());
+        static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        INIT.call_once(|| {
+            READY.store(gst::init().is_ok(), std::sync::atomic::Ordering::Relaxed);
+        });
+        if !READY.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        Some(LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
+    }
+
     #[test]
     fn backend_error_diagnostic_identifies_component_and_recovery_checks() {
         let message = playback_error_message(
@@ -487,9 +504,9 @@ mod tests {
     /// действительно доходят до свойств движка, а не только до интерфейса.
     #[test]
     fn eq_chain_writes_curve_into_real_gstreamer_elements() {
-        if gst::init().is_err() {
+        let Some(_guard) = gst_lock() else {
             return;
-        }
+        };
         let support = EqSupport::detect();
         if !support.engine_available() {
             eprintln!("DSP-элементы не установлены: тест движка пропущен");
@@ -542,10 +559,11 @@ mod tests {
     /// пустое, либо содержит собранный DSP-бин.
     #[test]
     fn playbin_filter_is_empty_by_default_and_cleared_again() {
-        if gst::init().is_err() {
+        let Some(_guard) = gst_lock() else {
             return;
-        }
+        };
         let Ok(engine) = AudioEngine::new(0.5) else {
+            eprintln!("playbin недоступен: тест bypass пропущен");
             return;
         };
         let filter: Option<gst::Element> = engine.pipeline.property("audio-filter");
