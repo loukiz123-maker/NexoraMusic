@@ -1,0 +1,93 @@
+name: Rust build and tests
+
+on:
+  push:
+    branches: [main, master, "arena/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out working branch
+        uses: actions/checkout@v5
+      - name: Install Linux development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libgtk-4-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+      # Форматирование проверяется, но не блокирует сборку: важно видеть
+      # реальные ошибки компиляции и результаты тестов.
+      - name: Check formatting (informational)
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+      - name: Run tests
+        shell: bash
+        run: |
+          set +e
+          cargo test --verbose --message-format=json > "$RUNNER_TEMP/cargo-events.jsonl" 2> "$RUNNER_TEMP/cargo-test.log"
+          result=$?
+          set -e
+          python3 - "$RUNNER_TEMP/cargo-events.jsonl" "$RUNNER_TEMP/cargo-test.log" "$GITHUB_STEP_SUMMARY" "$result" <<'PY'
+          import json, sys
+          events_path, log_path, summary_path, result = sys.argv[1:]
+          result = int(result)
+          diagnostics = []
+          try:
+              with open(events_path, encoding="utf-8", errors="replace") as stream:
+                  for raw in stream:
+                      try:
+                          event = json.loads(raw)
+                      except json.JSONDecodeError:
+                          continue
+                      if event.get("reason") != "compiler-message":
+                          continue
+                      message = event.get("message", {})
+                      if message.get("level") != "error":
+                          continue
+                      spans = message.get("spans", [])
+                      span = next((item for item in spans if item.get("is_primary")), {})
+                      code = (message.get("code") or {}).get("code", "Rust error")
+                      text = message.get("message", "Compilation failed")
+                      location = ""
+                      if span:
+                          location = f"{span.get('file_name', '?')}:{span.get('line_start', '?')}:{span.get('column_start', '?')}: "
+                      diagnostics.append(f"{location}{code}: {text}")
+          except OSError:
+              pass
+          with open(summary_path, "a", encoding="utf-8") as summary:
+              if diagnostics:
+                  summary.write("### Rust compiler diagnostics\n\n")
+                  for item in diagnostics:
+                      summary.write(f"- `{item}`\n")
+          for item in diagnostics:
+              safe = item.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error::{safe}")
+          if result != 0 and not diagnostics:
+              print("::error::cargo test failed; see the attached cargo-test-log artifact for the complete output")
+          PY
+          if [ "$result" -ne 0 ]; then
+            tail -n 120 "$RUNNER_TEMP/cargo-test.log"
+            exit "$result"
+          fi
+          cat "$RUNNER_TEMP/cargo-test.log"
+      - name: Preserve test output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-test-log
+          path: |
+            ${{ runner.temp }}/cargo-test.log
+            ${{ runner.temp }}/cargo-events.jsonl
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Build release binary
+        run: cargo build --release --verbose

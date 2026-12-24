@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=NexoraMusic
+GenericName=Музыкальный плеер
+Comment=Воспроизведение локальной музыки
+Exec=nexoramusic %F
+TryExec=nexoramusic
+Icon=org.nexora.Music
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+StartupNotify=true
+StartupWMClass=org.nexora.Music
+MimeType=audio/mpeg;audio/flac;audio/x-flac;audio/wav;audio/x-wav;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/x-m4a;audio/aac;audio/x-aiff;audio/aiff;
