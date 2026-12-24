@@ -106,7 +106,8 @@ impl EqChain {
     /// [лимитер] → [level] → audioconvert` внутри bin с ghost-падами.
     fn build(support: EqSupport) -> Result<Self, String> {
         let bin = gst::Bin::new();
-        bin.set_name("nexora-eq");
+        // Имя нужно только для диагностики в сообщениях GStreamer.
+        bin.set_property("name", "nexora-eq");
         let convert_in = make_element("audioconvert")?;
         let preamp = make_element("volume")?;
         let convert_out = make_element("audioconvert")?;
