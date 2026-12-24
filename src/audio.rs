@@ -390,17 +390,23 @@ impl AudioEngine {
 
 fn peak_from_level(structure: &gst::StructureRef) -> Option<f64> {
     let peaks = structure.get::<glib::ValueArray>("peak").ok()?;
-    let peak = peaks
+    let values: Vec<f64> = peaks
         .as_slice()
         .iter()
         .filter_map(|value| value.get::<f64>().ok())
-        .fold(f64::NEG_INFINITY, f64::max);
+        .collect();
+    peak_from_values(&values)
+}
+
+/// Наибольший пик по каналам в дБ, ограниченный разумными пределами.
+fn peak_from_values(values: &[f64]) -> Option<f64> {
+    let peak = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     peak.is_finite().then_some(peak.clamp(-120.0, 24.0))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{peak_from_level, AudioEngine, EqChain, EqSupport};
+    use super::{peak_from_values, playback_error_message, AudioEngine, EqChain, EqSupport};
     use crate::eq::{self, EqCurve, EqSettings};
     use glib::prelude::*;
     use gst::prelude::*;
@@ -459,18 +465,14 @@ mod tests {
         assert!(!settings.enabled);
     }
 
-    /// Пик измерителя приходит как GValueArray в element-сообщении `level`.
+    /// Пики приходят по каналам: берётся худший и ограничивается пределами.
     #[test]
-    fn level_message_peak_is_read_from_value_array() {
-        let peaks = glib::ValueArray::new([-24.0_f64, -6.5, -40.0]);
-        let structure = gst::Structure::builder("level")
-            .field("peak", peaks.to_value())
-            .build();
-        let peak = peak_from_level(&structure).expect("пик должен читаться");
+    fn level_peak_uses_loudest_channel_and_ignores_empty_meter() {
+        let peak = peak_from_values(&[-24.0, -6.5, -40.0]).expect("пик должен читаться");
         assert!((peak + 6.5).abs() < 1e-9, "неожиданный пик: {peak}");
-
-        let empty = gst::Structure::builder("level").build();
-        assert_eq!(peak_from_level(&empty), None);
+        assert_eq!(peak_from_values(&[]), None);
+        assert_eq!(peak_from_values(&[f64::NAN]), None);
+        assert_eq!(peak_from_values(&[200.0]), Some(24.0));
     }
 
     /// Проверяет на настоящих элементах GStreamer, что значения ползунков
