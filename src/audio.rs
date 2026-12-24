@@ -400,8 +400,10 @@ fn peak_from_level(structure: &gst::StructureRef) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::playback_error_message;
-    use crate::eq::{EqCurve, EqSettings};
+    use super::{peak_from_level, AudioEngine, EqChain, EqSupport};
+    use crate::eq::{self, EqCurve, EqSettings};
+    use glib::prelude::*;
+    use gst::prelude::*;
 
     #[test]
     fn backend_error_diagnostic_identifies_component_and_recovery_checks() {
@@ -455,5 +457,102 @@ mod tests {
         // Bypass по умолчанию: enabled=false означает, что audio-filter не
         // выставляется и граф остаётся ровно тем же, что и без эквалайзера.
         assert!(!settings.enabled);
+    }
+
+    /// Пик измерителя приходит как GValueArray в element-сообщении `level`.
+    #[test]
+    fn level_message_peak_is_read_from_value_array() {
+        let peaks = glib::ValueArray::new([-24.0_f64, -6.5, -40.0]);
+        let structure = gst::Structure::builder("level")
+            .field("peak", peaks.to_value())
+            .build();
+        let peak = peak_from_level(&structure).expect("пик должен читаться");
+        assert!((peak + 6.5).abs() < 1e-9, "неожиданный пик: {peak}");
+
+        let empty = gst::Structure::builder("level").build();
+        assert_eq!(peak_from_level(&empty), None);
+    }
+
+    /// Проверяет на настоящих элементах GStreamer, что значения ползунков
+    /// действительно доходят до свойств движка, а не только до интерфейса.
+    #[test]
+    fn eq_chain_writes_curve_into_real_gstreamer_elements() {
+        if gst::init().is_err() {
+            return;
+        }
+        let support = EqSupport::detect();
+        if !support.engine_available() {
+            eprintln!("DSP-элементы не установлены: тест движка пропущен");
+            return;
+        }
+        let chain = EqChain::build(support).expect("DSP-цепочка должна собираться");
+        let mut curve = EqCurve::default();
+        curve.bands[5] = 6.0;
+        curve.preamp_db = -3.0;
+        curve.q = 2.0;
+        chain.apply(&curve).expect("кривая должна примениться");
+
+        let preamp = chain.preamp.property::<f64>("volume");
+        assert!(
+            (preamp - eq::db_to_amplitude(-3.0)).abs() < 1e-6,
+            "preamp не дошёл до volume: {preamp}"
+        );
+        if chain.parametric {
+            let proxy = chain
+                .equalizer
+                .dynamic_cast_ref::<gst::ChildProxy>()
+                .expect("equalizer-nbands должен быть ChildProxy");
+            let band = proxy.child_by_index(5).expect("полоса 1 кГц должна быть");
+            let gain = band.property::<f64>("gain");
+            let frequency = band.property::<f64>("freq");
+            let bandwidth = band.property::<f64>("bandwidth");
+            assert!((gain - 6.0).abs() < 1e-6, "gain не применился: {gain}");
+            assert!(
+                (frequency - 1000.0).abs() < 1e-6,
+                "частота полосы не 1 кГц: {frequency}"
+            );
+            assert!(
+                (bandwidth - 500.0).abs() < 1e-6,
+                "ширина полосы для Q=2 должна быть 500 Гц: {bandwidth}"
+            );
+        } else {
+            let gain = chain.equalizer.property::<f64>("band5");
+            assert!((gain - 6.0).abs() < 1e-6, "gain не применился: {gain}");
+        }
+        if let Some(limiter) = &chain.limiter {
+            let threshold = limiter.property::<f32>("threshold");
+            assert!(
+                (0.0..=1.0).contains(&threshold),
+                "порог лимитера вне диапазона: {threshold}"
+            );
+        }
+    }
+
+    /// Bypass должен быть реальным: свойство `audio-filter` у playbin либо
+    /// пустое, либо содержит собранный DSP-бин.
+    #[test]
+    fn playbin_filter_is_empty_by_default_and_cleared_again() {
+        if gst::init().is_err() {
+            return;
+        }
+        let Ok(engine) = AudioEngine::new(0.5) else {
+            return;
+        };
+        let filter: Option<gst::Element> = engine.pipeline.property("audio-filter");
+        assert!(filter.is_none(), "по умолчанию audio-filter не выставляется");
+        assert!(!engine.eq_active());
+        if !engine.eq_support().engine_available() {
+            return;
+        }
+        engine
+            .set_eq(&EqCurve::default())
+            .expect("DSP должен включаться при доступных элементах");
+        assert!(engine.eq_active());
+        let filter: Option<gst::Element> = engine.pipeline.property("audio-filter");
+        assert!(filter.is_some(), "audio-filter должен быть выставлен");
+        engine.clear_eq();
+        assert!(!engine.eq_active());
+        let filter: Option<gst::Element> = engine.pipeline.property("audio-filter");
+        assert!(filter.is_none(), "bypass должен снимать audio-filter");
     }
 }
