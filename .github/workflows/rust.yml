@@ -70,7 +70,17 @@ jobs:
               safe = item.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
               print(f"::error::{safe}")
           if result != 0 and not diagnostics:
-              print("::error::cargo test failed; see the attached cargo-test-log artifact for the complete output")
+              # Логи недоступны через API: переносим хвост лога в аннотации,
+              # чтобы причина падения теста была видна без скачивания артефакта.
+              try:
+                  with open(log_path, encoding="utf-8", errors="replace") as stream:
+                      tail = [line.rstrip() for line in stream.readlines()[-80:]]
+              except OSError:
+                  tail = []
+              for line in tail:
+                  if line:
+                      safe = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                      print(f"::error::{safe}")
           PY
           if [ "$result" -ne 0 ]; then
             tail -n 120 "$RUNNER_TEMP/cargo-test.log"
