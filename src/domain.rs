@@ -699,7 +699,8 @@ mod tests {
         let dir = temp_dir();
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
-        fs::write(&path, br#"{"volume":0.5,"music_folders":["/music/Русский путь"]}"#).unwrap();
+        let legacy = r#"{"volume":0.5,"music_folders":["/music/Русский путь"]}"#;
+        fs::write(&path, legacy.as_bytes()).unwrap();
         let settings = Settings::load(&path);
         assert_eq!(settings.volume, 0.5);
         assert!(!settings.eq.enabled, "эквалайзер должен остаться выключенным");
