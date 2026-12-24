@@ -624,11 +624,14 @@ impl Player {
                 self.settings.indexed_paths = current_paths;
                 self.save();
             }
+            // Файлы, которые остались на диске, но не попали в этот проход
+            // (например, папка была недоступна), сохраняются в медиатеке.
+            // Проверка идёт через множество, чтобы не сканировать список
+            // целиком на каждый трек.
+            let mut known = current_set;
             for old in &self.library {
-                if old.path.is_file()
-                    && !current_set.contains(&old.path)
-                    && !tracks.iter().any(|track| track.path == old.path)
-                {
+                if !known.contains(&old.path) && old.path.is_file() {
+                    known.insert(old.path.clone());
                     tracks.push(old.clone());
                 }
             }
