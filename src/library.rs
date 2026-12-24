@@ -29,8 +29,27 @@ pub(crate) const CACHE_VERSION: u32 = 1;
 /// Служебные каталоги корня файловой системы. Пропускаются только
 /// на верхнем уровне, чтобы не потерять, например, `~/Music/var`.
 const ROOT_ONLY_SKIPPED: &[&str] = &[
-    "proc", "sys", "dev", "run", "boot", "usr", "var", "lib", "lib32", "lib64", "libx32", "bin",
-    "sbin", "etc", "opt", "srv", "tmp", "snap", "nix", "efi", "lost+found",
+    "proc",
+    "sys",
+    "dev",
+    "run",
+    "boot",
+    "usr",
+    "var",
+    "lib",
+    "lib32",
+    "lib64",
+    "libx32",
+    "bin",
+    "sbin",
+    "etc",
+    "opt",
+    "srv",
+    "tmp",
+    "snap",
+    "nix",
+    "efi",
+    "lost+found",
 ];
 /// Мусорные каталоги, которые встречаются на любом уровне вложенности.
 const ALWAYS_SKIPPED: &[&str] = &["lost+found", "System Volume Information", "$RECYCLE.BIN"];
@@ -183,7 +202,12 @@ fn jpeg_dimensions(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 pub fn scan_roots(roots: &[PathBuf]) -> ScanResult {
-    scan_roots_with(roots, ScanOptions::default(), &AtomicBool::new(false), |_| {})
+    scan_roots_with(
+        roots,
+        ScanOptions::default(),
+        &AtomicBool::new(false),
+        |_| {},
+    )
 }
 
 /// Обходит корни в текущем потоке. `cancel` позволяет остановиться между
@@ -288,7 +312,8 @@ impl ScanState<'_> {
             if self.cancelled() {
                 return;
             }
-            if self.result.tracks.len() >= MAX_SCAN_TRACKS || self.visited.len() >= MAX_SCAN_TRACKS * 2
+            if self.result.tracks.len() >= MAX_SCAN_TRACKS
+                || self.visited.len() >= MAX_SCAN_TRACKS * 2
             {
                 self.result.truncated = true;
                 return;
@@ -320,14 +345,18 @@ impl ScanState<'_> {
 /// Скрытые каталоги (`.git`, `.cache`, корзина) и системные каталоги корня
 /// диска не сканируются: там нет музыки, зато много файлов и проблем с правами.
 pub(crate) fn is_skipped_directory(path: &Path) -> bool {
-    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
     if name.is_empty() {
         return false;
     }
     if name.starts_with('.') || ALWAYS_SKIPPED.contains(&name) {
         return true;
     }
-    path.parent().is_some_and(|parent| parent == Path::new("/")) && ROOT_ONLY_SKIPPED.contains(&name)
+    path.parent().is_some_and(|parent| parent == Path::new("/"))
+        && ROOT_ONLY_SKIPPED.contains(&name)
 }
 
 pub(crate) fn read_track_with_cover_budget(path: &Path, cover_budget: &mut usize) -> Track {
@@ -629,7 +658,10 @@ pub(crate) fn write_track_cache(path: &Path, tracks: &[Track]) -> io::Result<()>
             .collect(),
     };
     let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, serde_json::to_vec(&cache).map_err(io::Error::other)?)?;
+    fs::write(
+        &temporary,
+        serde_json::to_vec(&cache).map_err(io::Error::other)?,
+    )?;
     fs::rename(temporary, path)
 }
 
@@ -763,7 +795,10 @@ mod tests {
         assert_eq!(result.skipped_directories, 2);
         assert!(!result.cancelled);
         assert!(result.directories >= 2);
-        assert!(!progress.is_empty(), "прогресс должен сообщаться хотя бы раз");
+        assert!(
+            !progress.is_empty(),
+            "прогресс должен сообщаться хотя бы раз"
+        );
         assert_eq!(progress.last().unwrap().tracks_found, 1);
         let _ = fs::remove_dir_all(dir);
     }
@@ -872,7 +907,10 @@ server:/export /mnt/nfs nfs rw 0 0
             format!(r#"{{"version":{},"tracks":[]}}"#, CACHE_VERSION + 1),
         )
         .unwrap();
-        assert!(load_track_cache(&path).is_empty(), "чужая версия кэша игнорируется");
+        assert!(
+            load_track_cache(&path).is_empty(),
+            "чужая версия кэша игнорируется"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -904,13 +942,22 @@ server:/export /mnt/nfs nfs rw 0 0
         assert_eq!(groups[0], (PathBuf::from("/home/user/Music/Jazz"), 1));
         assert_eq!(groups[1], (PathBuf::from("/home/user/Music/Rock"), 2));
         assert_eq!(
-            display_path(Path::new("/home/user/Music/Rock"), Some(Path::new("/home/user"))),
+            display_path(
+                Path::new("/home/user/Music/Rock"),
+                Some(Path::new("/home/user"))
+            ),
             "~/Music/Rock"
         );
         assert_eq!(
-            display_path(Path::new("/run/media/user/USB"), Some(Path::new("/home/user"))),
+            display_path(
+                Path::new("/run/media/user/USB"),
+                Some(Path::new("/home/user"))
+            ),
             "/run/media/user/USB"
         );
-        assert_eq!(display_path(Path::new("/home/user"), Some(Path::new("/home/user"))), "~");
+        assert_eq!(
+            display_path(Path::new("/home/user"), Some(Path::new("/home/user"))),
+            "~"
+        );
     }
 }

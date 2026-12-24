@@ -1,9 +1,7 @@
 use crate::audio::{self, AudioEngine, EqSupport};
 use crate::domain::{self, PlaybackState, Playlist, Queue, RepeatMode, Settings, DEFAULT_VOLUME};
 use crate::eq;
-use crate::library::{
-    self, scan_roots_with, ScanOptions, ScanProgress, ScanResult, Track,
-};
+use crate::library::{self, scan_roots_with, ScanOptions, ScanProgress, ScanResult, Track};
 use crate::ui::{self, EqWidgets, ScanWidgets};
 use gio::prelude::*;
 use gst::prelude::*;
@@ -54,7 +52,10 @@ enum SortMode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum GroupAction {
     Artist(String),
-    Album { album: String, artist: String },
+    Album {
+        album: String,
+        artist: String,
+    },
     Folder(PathBuf),
     /// Корень сканирования (источник) из настроек.
     Source(PathBuf),
@@ -260,7 +261,9 @@ impl Player {
         self.eq.q_scale.set_value(curve.q);
         self.eq.q_value.set_text(&format!("{:.2}", curve.q));
         self.eq.limiter.set_active(curve.limiter);
-        self.eq.limiter_threshold.set_value(curve.limiter_threshold_db);
+        self.eq
+            .limiter_threshold
+            .set_value(curve.limiter_threshold_db);
         self.eq
             .limiter_value
             .set_text(&format!("{} дБ", eq::format_db(curve.limiter_threshold_db)));
@@ -386,7 +389,9 @@ impl Player {
         let normalized = peak
             .map(|db| ((db + 48.0) / 48.0).clamp(0.0, 1.0))
             .unwrap_or(0.0);
-        self.eq.meter.set_value(if enabled { normalized } else { 0.0 });
+        self.eq
+            .meter
+            .set_value(if enabled { normalized } else { 0.0 });
         self.eq.peak.set_text(&match peak {
             Some(db) if enabled => format!("Пик: {db:.1} дБ"),
             _ => "Пик: —".to_owned(),
@@ -405,8 +410,7 @@ impl Player {
         self.updating_toggles.set(true);
         self.mute_control.set_active(muted);
         self.updating_toggles.set(false);
-        self.mute_control
-            .set_label(if muted { "×" } else { "◖" });
+        self.mute_control.set_label(if muted { "×" } else { "◖" });
         self.audio
             .set_volume(if muted { 0.0 } else { self.settings.volume });
         self.set_status(if muted {
@@ -541,7 +545,8 @@ impl Player {
             return;
         };
         self.settings.remove_music_folder(&folder);
-        self.library.retain(|track| !track.path.starts_with(&folder));
+        self.library
+            .retain(|track| !track.path.starts_with(&folder));
         self.save();
         self.save_library_cache();
         self.refresh_list();
@@ -588,11 +593,7 @@ impl Player {
         self.scan_ui.row.set_visible(false);
         let full = self.scan_full;
         self.scan_full = false;
-        let scanned_root_count = self
-            .scan_roots
-            .take()
-            .map(|roots| roots.len())
-            .unwrap_or(0);
+        let scanned_root_count = self.scan_roots.take().map(|roots| roots.len()).unwrap_or(0);
         if let Some((roots, pending_full)) = self.scan_pending.take() {
             self.scan_request = Some((roots, pending_full));
         }
@@ -609,7 +610,8 @@ impl Player {
         let mut tracks = result.tracks;
         let mut newly_missing = 0;
         if full {
-            let current_paths: Vec<PathBuf> = tracks.iter().map(|track| track.path.clone()).collect();
+            let current_paths: Vec<PathBuf> =
+                tracks.iter().map(|track| track.path.clone()).collect();
             let current_set: HashSet<PathBuf> = current_paths.iter().cloned().collect();
             if unreadable == 0 {
                 let mut missing_paths = std::mem::take(&mut self.settings.missing_paths);
@@ -631,7 +633,11 @@ impl Player {
                 }
             }
         } else {
-            tracks = library::merge_partial_scan(std::mem::take(&mut self.library), tracks, &scanned_roots);
+            tracks = library::merge_partial_scan(
+                std::mem::take(&mut self.library),
+                tracks,
+                &scanned_roots,
+            );
         }
         let mut cover_count = 0;
         for track in &mut tracks {
@@ -1904,7 +1910,10 @@ fn shortcut_for_key(key: gtk::gdk::Key, shift: bool) -> Option<Shortcut> {
             Shortcut::SeekForward
         });
     }
-    match key.to_unicode().map(|character| character.to_ascii_lowercase()) {
+    match key
+        .to_unicode()
+        .map(|character| character.to_ascii_lowercase())
+    {
         Some(' ') => Some(Shortcut::PlayPause),
         Some('s') => Some(Shortcut::Stop),
         Some('m') => Some(Shortcut::Mute),
@@ -2205,7 +2214,9 @@ fn build_ui(app: &gtk::Application, state: &Rc<RefCell<Option<Rc<RefCell<Player>
     let selected_row = player.borrow().selected_row.clone();
     let selected_group = player.borrow().selected_group.clone();
     list.connect_row_selected(move |_, row| {
-        let name = row.map(|row| row.widget_name().to_string()).unwrap_or_default();
+        let name = row
+            .map(|row| row.widget_name().to_string())
+            .unwrap_or_default();
         selected_row.set(
             name.strip_prefix("track:")
                 .and_then(|value| value.parse::<usize>().ok()),
@@ -2615,7 +2626,11 @@ fn install_actions(app: &gtk::Application, player: &Rc<RefCell<Player>>) {
         }),
     );
     let p = player.clone();
-    bind("rescan", Some("F5"), Box::new(move || request_full_scan(&p)));
+    bind(
+        "rescan",
+        Some("F5"),
+        Box::new(move || request_full_scan(&p)),
+    );
     let p = player.clone();
     bind(
         "search",
@@ -2743,7 +2758,11 @@ fn install_actions(app: &gtk::Application, player: &Rc<RefCell<Player>>) {
         Box::new(move || p.borrow_mut().remove_selected_source()),
     );
     let p = player.clone();
-    bind("scan-volumes", None, Box::new(move || show_disks_dialog(&p)));
+    bind(
+        "scan-volumes",
+        None,
+        Box::new(move || show_disks_dialog(&p)),
+    );
     let p = player.clone();
     bind(
         "cancel-scan",
@@ -2783,9 +2802,9 @@ fn install_actions(app: &gtk::Application, player: &Rc<RefCell<Player>>) {
 fn show_disks_dialog(player: &Rc<RefCell<Player>>) {
     let volumes = library::discover_volumes();
     if volumes.is_empty() {
-        player
-            .borrow()
-            .set_status("Локальные диски не найдены: проверьте /proc/mounts и подключение носителей");
+        player.borrow().set_status(
+            "Локальные диски не найдены: проверьте /proc/mounts и подключение носителей",
+        );
         return;
     }
     let parent = player.borrow().list.root().and_downcast::<gtk::Window>();
@@ -3359,10 +3378,9 @@ fn start_scan_worker(player: &Rc<RefCell<Player>>, roots: Vec<PathBuf>, full: bo
         x.scan_full = full;
         x.scan_progress = ScanProgress::default();
         x.scan_ui.row.set_visible(true);
-        x.scan_ui.label.set_text(&format!(
-            "Сканирование: {} папок…",
-            roots.len()
-        ));
+        x.scan_ui
+            .label
+            .set_text(&format!("Сканирование: {} папок…", roots.len()));
         x.set_status(&format!(
             "Сканирование в фоне: {} · {}",
             roots.len(),

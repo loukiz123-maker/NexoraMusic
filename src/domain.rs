@@ -289,10 +289,14 @@ impl Settings {
     }
 
     pub(crate) fn is_folder_enabled(&self, folder: &Path) -> bool {
-        self.music_folders.iter().any(|root| root == folder) && !self.disabled_folders.iter().any(|root| root == folder)
+        self.music_folders.iter().any(|root| root == folder)
+            && !self.disabled_folders.iter().any(|root| root == folder)
     }
 
-    pub(crate) fn add_music_folders(&mut self, folders: impl IntoIterator<Item = PathBuf>) -> usize {
+    pub(crate) fn add_music_folders(
+        &mut self,
+        folders: impl IntoIterator<Item = PathBuf>,
+    ) -> usize {
         let before = self.music_folders.len();
         for folder in folders {
             if !self.music_folders.contains(&folder) {
@@ -703,7 +707,10 @@ mod tests {
         fs::write(&path, legacy.as_bytes()).unwrap();
         let settings = Settings::load(&path);
         assert_eq!(settings.volume, 0.5);
-        assert!(!settings.eq.enabled, "эквалайзер должен остаться выключенным");
+        assert!(
+            !settings.eq.enabled,
+            "эквалайзер должен остаться выключенным"
+        );
         assert!(settings.eq.curve().is_flat());
         assert!(!settings.mp3_only);
         assert!(settings.disabled_folders.is_empty());
@@ -720,7 +727,10 @@ mod tests {
             settings.add_music_folders([home.clone(), usb.clone(), home.clone()]),
             2
         );
-        assert_eq!(settings.enabled_music_folders(), vec![home.clone(), usb.clone()]);
+        assert_eq!(
+            settings.enabled_music_folders(),
+            vec![home.clone(), usb.clone()]
+        );
         settings.set_folder_enabled(&usb, false);
         assert_eq!(settings.enabled_music_folders(), vec![home.clone()]);
         assert!(!settings.is_folder_enabled(&usb));

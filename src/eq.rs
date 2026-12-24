@@ -306,7 +306,18 @@ mod tests {
     #[test]
     fn sanitizing_clamps_broken_values_instead_of_panicking() {
         let broken = EqCurve {
-            bands: [f64::NAN, 40.0, -40.0, f64::INFINITY, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            bands: [
+                f64::NAN,
+                40.0,
+                -40.0,
+                f64::INFINITY,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            ],
             preamp_db: 100.0,
             q: 0.0,
             limiter: true,

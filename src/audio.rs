@@ -192,9 +192,9 @@ impl EqChain {
                 .dynamic_cast_ref::<gst::ChildProxy>()
                 .ok_or_else(|| "equalizer-nbands не предоставляет доступ к полосам".to_owned())?;
             for (index, frequency) in BAND_FREQUENCIES_HZ.iter().enumerate() {
-                let band = proxy.child_by_index(index as u32).ok_or_else(|| {
-                    format!("Полоса {} недоступна в equalizer-nbands", index + 1)
-                })?;
+                let band = proxy
+                    .child_by_index(index as u32)
+                    .ok_or_else(|| format!("Полоса {} недоступна в equalizer-nbands", index + 1))?;
                 band.set_property("gain", curve.bands[index]);
                 band.set_property("freq", *frequency);
                 band.set_property("bandwidth", curve.bandwidth_hz(*frequency));
@@ -213,13 +213,21 @@ impl EqChain {
             set_enum_nick(
                 limiter,
                 "characteristics",
-                if curve.limiter { "soft-knee" } else { "hard-knee" },
+                if curve.limiter {
+                    "soft-knee"
+                } else {
+                    "hard-knee"
+                },
             );
             let threshold = eq::db_to_amplitude(curve.limiter_threshold_db) as f32;
             limiter.set_property("threshold", threshold.clamp(0.0, 1.0));
             limiter.set_property(
                 "ratio",
-                if curve.limiter { eq::LIMITER_SLOPE } else { 1.0_f32 },
+                if curve.limiter {
+                    eq::LIMITER_SLOPE
+                } else {
+                    1.0_f32
+                },
             );
         }
         Ok(())
@@ -541,7 +549,10 @@ mod tests {
             return;
         };
         let filter: Option<gst::Element> = engine.pipeline.property("audio-filter");
-        assert!(filter.is_none(), "по умолчанию audio-filter не выставляется");
+        assert!(
+            filter.is_none(),
+            "по умолчанию audio-filter не выставляется"
+        );
         assert!(!engine.eq_active());
         if !engine.eq_support().engine_available() {
             return;

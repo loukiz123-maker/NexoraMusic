@@ -1,9 +1,9 @@
 use crate::audio::EqSupport;
+use crate::domain::Settings;
 use crate::eq::{
     self, band_label, format_db, EqSettings, BAND_FREQUENCIES_HZ, MAX_GAIN_DB, MAX_LIMITER_DB,
     MAX_PREAMP_DB, MAX_Q, MIN_GAIN_DB, MIN_LIMITER_DB, MIN_PREAMP_DB, MIN_Q,
 };
-use crate::domain::Settings;
 use gtk::prelude::*;
 
 /// Компактная панель эквалайзера. Все элементы создаются один раз,
@@ -177,10 +177,7 @@ pub(crate) fn build(
                 ("Сейчас играет", "app.view-now-playing"),
             ],
         ),
-        (
-            "Справка",
-            vec![("О программе и диагностике", "app.about")],
-        ),
+        ("Справка", vec![("О программе и диагностике", "app.about")]),
     ] {
         let section = gio::Menu::new();
         for (label, action) in entries {
@@ -497,9 +494,7 @@ pub(crate) fn build(
     seek.set_draw_value(false);
     seek.set_sensitive(false);
     seek.add_css_class("seek-control");
-    seek.set_tooltip_text(Some(
-        "Перемотка: клик или перетаскивание; ←/→ — ±5 секунд",
-    ));
+    seek.set_tooltip_text(Some("Перемотка: клик или перетаскивание; ←/→ — ±5 секунд"));
     progress.append(&time);
     progress.append(&seek);
     playerbar.append(&player_top);
@@ -673,7 +668,8 @@ fn build_eq_panel(settings: EqSettings, support: EqSupport) -> (gtk::Box, EqWidg
         column.set_hexpand(true);
         let value = gtk::Label::new(Some(&format_db(curve.bands[index])));
         value.add_css_class("eq-band-value");
-        let scale = gtk::Scale::with_range(gtk::Orientation::Vertical, MIN_GAIN_DB, MAX_GAIN_DB, 0.5);
+        let scale =
+            gtk::Scale::with_range(gtk::Orientation::Vertical, MIN_GAIN_DB, MAX_GAIN_DB, 0.5);
         scale.set_value(curve.bands[index]);
         scale.set_draw_value(false);
         scale.set_height_request(150);
