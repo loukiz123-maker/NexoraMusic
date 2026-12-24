@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   linux:
@@ -25,10 +25,17 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
-      # Форматирование проверяется, но не блокирует сборку: важно видеть
-      # реальные ошибки компиляции и результаты тестов.
-      - name: Check formatting (informational)
-        continue-on-error: true
+      - name: Apply rustfmt on working branches
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        run: |
+          cargo fmt --all
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git commit -am "cargo fmt"
+            git push
+          fi
+      - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run tests
         shell: bash
